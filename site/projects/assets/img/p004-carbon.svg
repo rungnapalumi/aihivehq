@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Carbon Footprint Analytics">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a1f1a"/>
+      <stop offset="100%" stop-color="#0f291f"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity=".35"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity=".25"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="520" cy="60" r="90" fill="url(#glow)"/>
+  <circle cx="80" cy="300" r="70" fill="url(#glow)"/>
+  
+  <path d="M180 240c0-60 40-100 90-100s90 40 90 100" fill="none" stroke="#34d399" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="270" cy="140" r="22" fill="#6ee7b7"/>
+  <path d="M400 220c30-50 70-50 100 0" fill="none" stroke="#94a3b8" stroke-width="6"/>
+  <rect x="150" y="250" width="340" height="12" rx="6" fill="#1e293b"/>
+  <rect x="150" y="250" width="210" height="12" rx="6" fill="#34d399"/>
+
+  <text x="32" y="330" fill="#e2e8f0" font-family="Inter,Arial,sans-serif" font-size="18" font-weight="600" opacity=".9">Carbon Footprint Analytics</text>
+</svg>

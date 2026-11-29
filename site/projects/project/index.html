@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Detail — AIHive Projects | AIHiveHQ</title>
+<meta name="description" content="Demonstration project detail for AIHive Projects marketplace.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leadership/assets/leadership.css">
+<link rel="stylesheet" href="/projects/assets/projects.css">
+</head>
+<body data-page="project">
+<a class="sr-only" href="#main">Skip to content</a>
+<nav class="l-nav" id="p-nav" aria-label="Main"></nav>
+<main id="main" class="section">
+  <div class="container" id="detail"></div>
+</main>
+<footer class="l-footer" id="p-footer"></footer>
+<script src="/projects/assets/data.js"></script>
+<script src="/projects/assets/matching.js"></script>
+<script src="/projects/assets/i18n.js"></script>
+<script src="/projects/assets/projects.js"></script>
+<script>
+(function () {
+  var AP = AIHiveProjects;
+  AP.ui.boot('catalog');
+  function render() {
+    var id = new URLSearchParams(location.search).get('id') || 'P001';
+    var p = AP.getProject(id) || AP.PROJECTS[0];
+    var L = AP.i18n.localize;
+    var t = AP.i18n.t;
+    var objectives = (p.objectives[AP.i18n.getLang()] || p.objectives.en).map(function (x) { return '<li>' + x + '</li>'; }).join('');
+    var deliverables = (p.deliverables[AP.i18n.getLang()] || p.deliverables.en).map(function (x) { return '<li>' + x + '</li>'; }).join('');
+    document.getElementById('detail').innerHTML =
+      '<p><a href="/projects/catalog/">← ' + t('backCatalog') + '</a></p>' +
+      '<div class="detail-hero" style="margin-top:1rem">' +
+      '<div class="photo"><img src="' + p.image + '" alt="" width="640" height="360"></div>' +
+      '<div>' +
+      '<div class="card-top"><span class="pid">' + p.id + '</span>' + AP.ui.statusBadge(p.sponsorship) + '</div>' +
+      '<h1 style="color:#fff;font-size:clamp(1.8rem,3vw,2.6rem);line-height:1.15;margin:.6rem 0">' + L(p.title) + '</h1>' +
+      '<p style="color:var(--slate-300)">' + L(p.summary) + '</p>' +
+      '<div class="meta-row"><span><strong>' + t('duration') + ':</strong> ' + p.durationWeeks + ' ' + t('weeks') + '</span>' +
+      '<span><strong>' + t('team') + ':</strong> ' + p.teamSize + '</span></div>' +
+      '<p><strong>' + t('targetAudience') + ':</strong> ' + L(p.target) + '</p>' +
+      '<div class="chips" style="margin:1rem 0">' + p.skills.map(function (s) { return '<span class="chip">' + s + '</span>'; }).join('') + '</div>' +
+      '<div class="cta-row">' +
+      '<a class="btn btn-primary" href="/projects/company/?sponsor=' + p.id + '">' + t('sponsorThis') + '</a>' +
+      '<a class="btn btn-secondary" href="/projects/student/?apply=' + p.id + '">' + t('applyStudent') + '</a>' +
+      '</div></div></div>' +
+      '<div class="grid-3" style="margin-top:2.5rem">' +
+      '<article class="card"><h3>' + t('objectives') + '</h3><ul class="detail-list">' + objectives + '</ul></article>' +
+      '<article class="card"><h3>' + t('deliverables') + '</h3><ul class="detail-list">' + deliverables + '</ul></article>' +
+      '<article class="card"><h3>' + t('consultingSupport') + '</h3><p>' + L(p.consulting) + '</p>' +
+      '<p style="margin-top:1rem"><strong>' + t('sponsorshipStatus') + ':</strong> ' + L(AP.SPONSORSHIP_LABELS[p.sponsorship]) + '</p></article>' +
+      '</div>';
+  }
+  document.addEventListener('aihive:lang', render);
+  render();
+})();
+</script>
+</body>
+</html>

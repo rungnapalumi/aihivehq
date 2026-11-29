@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Corporate Portal — AIHive Projects | AIHiveHQ</title>
+<meta name="description" content="Demonstration corporate portal for sponsoring AIHive Projects.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leadership/assets/leadership.css">
+<link rel="stylesheet" href="/projects/assets/projects.css">
+</head>
+<body data-page="company">
+<a class="sr-only" href="#main">Skip to content</a>
+<nav class="l-nav" id="p-nav" aria-label="Main"></nav>
+<main id="main" class="section">
+  <div class="container stack-gap">
+    <div class="section-head">
+      <span class="eyebrow" data-i18n="demoBadge">Interactive demo · Simulated marketplace</span>
+      <h2 data-i18n="companyPortal">Corporate portal</h2>
+      <p data-i18n="companySub">Browse, register sponsorship interest, submit challenges, and monitor simulated progress.</p>
+    </div>
+
+    <div class="dash-grid">
+      <div class="stat"><b id="stat-open">0</b><span>Open projects</span></div>
+      <div class="stat"><b id="stat-interest">0</b><span>Demo interests saved</span></div>
+      <div class="stat"><b>2</b><span>Simulated active engagements</span></div>
+    </div>
+
+    <section class="card stack-gap">
+      <h3 data-i18n="interestForm">Register sponsorship interest</h3>
+      <p class="note note-amber">Demo form — values stay in localStorage only. Do not enter real personal data.</p>
+      <form class="form" id="interest-form">
+        <div class="field"><label data-i18n="orgName">Organization name (demo)</label><input name="org" required placeholder="Demo Org Co."></div>
+        <div class="field"><label>Project</label>
+          <select name="projectId" id="interest-project"></select>
+        </div>
+        <div class="field full"><label data-i18n="businessObjectives">Business objectives</label><textarea name="objectives" required placeholder="Demo objectives…"></textarea></div>
+        <div class="field"><label data-i18n="timeline">Preferred timeline</label>
+          <select name="timeline"><option>8 weeks</option><option selected>12 weeks</option><option>Flexible</option></select>
+        </div>
+        <div class="field"><label data-i18n="budget">Budget range (THB, illustrative)</label>
+          <select name="budget"><option>Under 40,000</option><option selected>40,000 – 80,000</option><option>80,000+</option><option>Discuss later</option></select>
+        </div>
+        <div class="field full"><label data-i18n="preferredSkills">Required student skills</label><input name="skills" placeholder="Finance, Data Analytics"></div>
+        <div class="full"><button class="btn btn-primary" type="submit" data-i18n="submitInterest">Submit interest (demo)</button></div>
+      </form>
+      <div class="alert alert-ok" id="interest-ok" data-i18n="formOk">Submitted to demo storage. Nothing was sent to a server.</div>
+    </section>
+
+    <section class="card stack-gap">
+      <h3 data-i18n="customChallenge">Submit a custom business challenge</h3>
+      <form class="form" id="challenge-form">
+        <div class="field"><label data-i18n="orgName">Organization name (demo)</label><input name="org" required></div>
+        <div class="field"><label data-i18n="timeline">Preferred timeline</label><input name="timeline" placeholder="e.g. Q3 demo window"></div>
+        <div class="field full"><label data-i18n="challengeDesc">Describe the challenge</label><textarea name="challenge" required placeholder="Demo challenge description…"></textarea></div>
+        <div class="full"><button class="btn btn-secondary" type="submit">Submit challenge (demo)</button></div>
+      </form>
+      <div class="alert alert-ok" id="challenge-ok" data-i18n="formOk">Submitted to demo storage. Nothing was sent to a server.</div>
+    </section>
+
+    <section class="two-col">
+      <article class="card">
+        <h3 data-i18n="suggestedTeams">Suggested student teams (simulated)</h3>
+        <div id="suggested-teams"></div>
+      </article>
+      <article class="card">
+        <h3 data-i18n="monitorProgress">Monitor project progress</h3>
+        <div id="corp-progress"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <h3 data-i18n="reviewDeliverables">Review &amp; accept deliverables</h3>
+      <div id="corp-deliverables"></div>
+    </section>
+  </div>
+</main>
+<footer class="l-footer" id="p-footer"></footer>
+<script src="/projects/assets/data.js"></script>
+<script src="/projects/assets/matching.js"></script>
+<script src="/projects/assets/i18n.js"></script>
+<script src="/projects/assets/projects.js"></script>
+<script>
+(function () {
+  var AP = AIHiveProjects;
+  AP.ui.boot('company');
+  var pre = new URLSearchParams(location.search).get('sponsor');
+  var sel = document.getElementById('interest-project');
+  AP.PROJECTS.forEach(function (p) {
+    var o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = p.id + ' — ' + AP.i18n.localize(p.title);
+    if (pre && pre === p.id) o.selected = true;
+    sel.appendChild(o);
+  });
+  document.getElementById('stat-open').textContent = AP.PROJECTS.filter(function (p) { return p.sponsorship === 'open'; }).length;
+
+  function refreshStats() {
+    var store = AP.ui.readStore();
+    document.getElementById('stat-interest').textContent = (store.interests || []).length;
+  }
+
+  document.getElementById('interest-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(e.target);
+    var interests = AP.ui.readStore().interests || [];
+    interests.push({
+      at: new Date().toISOString(),
+      org: fd.get('org'),
+      projectId: fd.get('projectId'),
+      objectives: fd.get('objectives'),
+      timeline: fd.get('timeline'),
+      budget: fd.get('budget'),
+      skills: fd.get('skills')
+    });
+    AP.ui.writeStore({ interests: interests });
+    document.getElementById('interest-ok').classList.add('show');
+    refreshStats();
+    e.target.reset();
+    if (pre) sel.value = pre;
+  });
+
+  document.getElementById('challenge-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(e.target);
+    var challenges = AP.ui.readStore().challenges || [];
+    challenges.push({ at: new Date().toISOString(), org: fd.get('org'), timeline: fd.get('timeline'), challenge: fd.get('challenge') });
+    AP.ui.writeStore({ challenges: challenges });
+    document.getElementById('challenge-ok').classList.add('show');
+  });
+
+  function renderPanels() {
+    var eng = AP.ACTIVE_ENGAGEMENTS[0];
+    var proj = AP.getProject(eng.projectId);
+    var students = eng.studentIds.map(function (id) { return AP.STUDENTS.find(function (s) { return s.id === id; }); });
+    document.getElementById('suggested-teams').innerHTML =
+      '<p class="note">DEMONSTRATION DATA for ' + AP.i18n.localize(proj.title) + '</p><ul class="detail-list">' +
+      students.map(function (s) {
+        var m = AP.scoreStudentForProject(s, proj, AP.STUDENTS);
+        return '<li><strong>' + s.display_name + '</strong> — match ' + m.overall + '% · ' + s.major + ' · ' + s.university + '</li>';
+      }).join('') + '</ul>' +
+      '<p class="human-gate" style="margin-top:1rem">' + AP.i18n.t('fairness') + '<br><strong>' + AP.i18n.t('humanApprove') + '</strong></p>';
+
+    document.getElementById('corp-progress').innerHTML =
+      '<p><strong>' + AP.i18n.localize(proj.title) + '</strong> · Week ' + eng.week + ' · ' + eng.progressPct + '%</p>' +
+      '<div class="progress"><i style="width:' + eng.progressPct + '%"></i></div>' +
+      '<ul class="detail-list" style="margin-top:1rem">' + eng.milestones.map(function (m) {
+        return '<li><span class="st">' + m.status + '</span> · Wk ' + m.week + ' — ' + m.title + '</li>';
+      }).join('') + '</ul>';
+
+    var reviews = eng.deliverableReviews || [];
+    document.getElementById('corp-deliverables').innerHTML = reviews.length ? reviews.map(function (r, i) {
+      return '<div class="pillar" style="margin-top:.8rem;justify-content:space-between"><div><b>' + r.name + '</b><span>Quality: ' + r.quality + ' · ' + r.status + '</span></div>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-accept="' + i + '">' + AP.i18n.t('acceptDemo') + '</button></div>';
+    }).join('') : '<p class="note">No pending deliverables in this demo engagement.</p>';
+
+    document.querySelectorAll('[data-accept]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        btn.textContent = 'Accepted (demo)';
+        btn.disabled = true;
+        var accepted = AP.ui.readStore().accepted || [];
+        accepted.push({ at: new Date().toISOString(), engagement: eng.id });
+        AP.ui.writeStore({ accepted: accepted });
+      });
+    });
+  }
+
+  document.addEventListener('aihive:lang', function () {
+    Array.from(sel.options).forEach(function (o, i) {
+      if (!o.value) return;
+      var p = AP.getProject(o.value);
+      o.textContent = p.id + ' — ' + AP.i18n.localize(p.title);
+    });
+    renderPanels();
+  });
+  refreshStats();
+  renderPanels();
+})();
+</script>
+</body>
+</html>

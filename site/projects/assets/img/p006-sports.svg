@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Sports Performance Analytics">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity=".35"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity=".25"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="520" cy="60" r="90" fill="url(#glow)"/>
+  <circle cx="80" cy="300" r="70" fill="url(#glow)"/>
+  
+  <circle cx="250" cy="170" r="70" fill="none" stroke="#60a5fa" stroke-width="8"/>
+  <path d="M250 100v140M180 170h140" stroke="#a78bfa" stroke-width="3" opacity=".5"/>
+  <path d="M390 240 L430 120 L470 200 L510 90" fill="none" stroke="#34d399" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="510" cy="90" r="10" fill="#fbbf24"/>
+
+  <text x="32" y="330" fill="#e2e8f0" font-family="Inter,Arial,sans-serif" font-size="18" font-weight="600" opacity=".9">Sports Performance Analytics</text>
+</svg>

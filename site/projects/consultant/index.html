@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consulting Dashboard — AIHive Projects | AIHiveHQ</title>
+<meta name="description" content="Demonstration AIHiveHQ consulting dashboard for project delivery oversight.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leadership/assets/leadership.css">
+<link rel="stylesheet" href="/projects/assets/projects.css">
+</head>
+<body data-page="consultant">
+<a class="sr-only" href="#main">Skip to content</a>
+<nav class="l-nav" id="p-nav" aria-label="Main"></nav>
+<main id="main" class="section">
+  <div class="container stack-gap">
+    <div class="section-head">
+      <span class="eyebrow" data-i18n="demoBadge">Interactive demo · Simulated marketplace</span>
+      <h2 data-i18n="consultantTitle">AIHiveHQ consulting dashboard</h2>
+      <p data-i18n="consultantSub">Active projects, sponsors, teams, mentors, risks, and acceptance — demonstration only.</p>
+    </div>
+
+    <div class="dash-grid" id="kpi"></div>
+
+    <section class="card">
+      <h3 data-i18n="activeProjects">Active projects</h3>
+      <div class="table-wrap" style="overflow:auto;margin-top:1rem">
+        <table class="table" id="active-table">
+          <thead><tr><th>ID</th><th>Project</th><th>Sponsor</th><th>Mentor</th><th>Week</th><th>Progress</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <article class="card">
+        <h3 data-i18n="sponsors">Corporate sponsors</h3>
+        <ul class="detail-list" id="sponsors-list"></ul>
+      </article>
+      <article class="card">
+        <h3 data-i18n="mentors">Assigned mentors</h3>
+        <ul class="detail-list" id="mentors-list"></ul>
+      </article>
+    </div>
+
+    <div class="two-col">
+      <article class="card">
+        <h3 data-i18n="teams">Student teams</h3>
+        <div id="teams-list"></div>
+      </article>
+      <article class="card">
+        <h3 data-i18n="weeklyProgress">Weekly progress</h3>
+        <ul class="detail-list" id="weekly-list"></ul>
+      </article>
+    </div>
+
+    <div class="two-col">
+      <article class="card">
+        <h3 data-i18n="risks">Risks &amp; issues</h3>
+        <ul class="detail-list" id="risks-list"></ul>
+      </article>
+      <article class="card">
+        <h3 data-i18n="pending">Pending decisions</h3>
+        <ul class="detail-list" id="pending-list"></ul>
+      </article>
+    </div>
+
+    <section class="card">
+      <h3 data-i18n="qualityReviews">Deliverable quality reviews</h3>
+      <div id="quality-list"></div>
+    </section>
+
+    <section class="card">
+      <h3 data-i18n="timelineTitle">Example 12-week delivery timeline</h3>
+      <div class="timeline" id="timeline" style="margin-top:1rem"></div>
+    </section>
+
+    <section class="card">
+      <h3 data-i18n="acceptance">Final project acceptance</h3>
+      <p class="note">Simulated gate — consultant marks readiness; corporate sponsor accepts in the company portal.</p>
+      <button class="btn btn-primary" type="button" id="mark-ready">Mark engagement ready for acceptance (demo)</button>
+      <div class="alert alert-ok" id="ready-ok">Engagement flagged ready for sponsor acceptance (demo only).</div>
+    </section>
+  </div>
+</main>
+<footer class="l-footer" id="p-footer"></footer>
+<script src="/projects/assets/data.js"></script>
+<script src="/projects/assets/matching.js"></script>
+<script src="/projects/assets/i18n.js"></script>
+<script src="/projects/assets/projects.js"></script>
+<script>
+(function () {
+  var AP = AIHiveProjects;
+  AP.ui.boot('consultant');
+
+  function render() {
+    var t = AP.i18n.t;
+    document.getElementById('kpi').innerHTML =
+      '<div class="stat"><b>' + AP.ACTIVE_ENGAGEMENTS.length + '</b><span>' + t('activeProjects') + '</span></div>' +
+      '<div class="stat"><b>' + AP.SPONSORS.length + '</b><span>' + t('sponsors') + '</span></div>' +
+      '<div class="stat"><b>' + AP.MENTORS.length + '</b><span>' + t('mentors') + '</span></div>';
+
+    var tb = document.querySelector('#active-table tbody');
+    tb.innerHTML = AP.ACTIVE_ENGAGEMENTS.map(function (e) {
+      var p = AP.getProject(e.projectId);
+      var s = AP.SPONSORS.find(function (x) { return x.id === e.sponsorId; });
+      var m = AP.MENTORS.find(function (x) { return x.id === e.mentorId; });
+      return '<tr><td>' + e.id + '</td><td>' + AP.i18n.localize(p.title) + '</td><td>' + s.name + '</td><td>' + m.name +
+        '</td><td>' + e.week + '</td><td>' + e.progressPct + '%</td><td>' + e.status + '</td></tr>';
+    }).join('');
+
+    document.getElementById('sponsors-list').innerHTML = AP.SPONSORS.map(function (s) {
+      return '<li><strong>' + s.name + '</strong> — ' + s.industry + ' · ' + s.status + ' · ' + s.projectId + '</li>';
+    }).join('');
+    document.getElementById('mentors-list').innerHTML = AP.MENTORS.map(function (m) {
+      return '<li><strong>' + m.name + '</strong> — ' + m.focus + '</li>';
+    }).join('');
+
+    document.getElementById('teams-list').innerHTML = AP.ACTIVE_ENGAGEMENTS.map(function (e) {
+      var names = e.studentIds.map(function (id) {
+        var s = AP.STUDENTS.find(function (x) { return x.id === id; });
+        return s.display_name;
+      }).join(', ');
+      return '<p><strong>' + e.projectId + '</strong>: ' + names + '</p>';
+    }).join('');
+
+    var weekly = [];
+    AP.ACTIVE_ENGAGEMENTS.forEach(function (e) {
+      (e.weeklyNotes || []).forEach(function (n) { weekly.push(e.projectId + ' W' + n.week + ': ' + n.note); });
+    });
+    document.getElementById('weekly-list').innerHTML = weekly.map(function (w) { return '<li>' + w + '</li>'; }).join('');
+
+    var risks = []; var pending = [];
+    AP.ACTIVE_ENGAGEMENTS.forEach(function (e) {
+      (e.risks || []).forEach(function (r) { risks.push(e.projectId + ': ' + r); });
+      (e.pendingDecisions || []).forEach(function (d) { pending.push(e.projectId + ': ' + d); });
+    });
+    document.getElementById('risks-list').innerHTML = risks.map(function (r) { return '<li>' + r + '</li>'; }).join('');
+    document.getElementById('pending-list').innerHTML = pending.map(function (r) { return '<li>' + r + '</li>'; }).join('');
+
+    var quals = [];
+    AP.ACTIVE_ENGAGEMENTS.forEach(function (e) {
+      (e.deliverableReviews || []).forEach(function (d) {
+        quals.push('<div class="pillar" style="margin-top:.6rem"><i class="dot"></i><div><b>' + e.projectId + ' · ' + d.name + '</b><span>' + d.quality + ' · ' + d.status + '</span></div></div>');
+      });
+    });
+    document.getElementById('quality-list').innerHTML = quals.join('') || '<p class="note">No reviews queued.</p>';
+
+    var active = AP.ACTIVE_ENGAGEMENTS[0];
+    document.getElementById('timeline').innerHTML = AP.TIMELINE_12W.map(function (step, idx) {
+      var status = 'upcoming';
+      if (active.week >= 11 && idx >= 5) status = idx === 6 ? 'active' : 'done';
+      else if (idx < 2) status = 'done';
+      else if (idx === 2) status = 'active';
+      return '<div class="timeline-item ' + status + '"><div class="wk">Wk ' + step.week + '</div><div><b style="color:#fff">' + AP.i18n.localize(step.title) + '</b><div class="st">' + status + '</div></div></div>';
+    }).join('');
+  }
+
+  document.getElementById('mark-ready').addEventListener('click', function () {
+    AP.ui.writeStore({ consultantReady: true });
+    document.getElementById('ready-ok').classList.add('show');
+  });
+  document.addEventListener('aihive:lang', render);
+  render();
+})();
+</script>
+</body>
+</html>

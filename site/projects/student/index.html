@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Portal — AIHive Projects | AIHiveHQ</title>
+<meta name="description" content="Demonstration student portal with explainable AI matching for AIHive Projects.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leadership/assets/leadership.css">
+<link rel="stylesheet" href="/projects/assets/projects.css">
+</head>
+<body data-page="student">
+<a class="sr-only" href="#main">Skip to content</a>
+<nav class="l-nav" id="p-nav" aria-label="Main"></nav>
+<main id="main" class="section">
+  <div class="container stack-gap">
+    <div class="section-head">
+      <span class="eyebrow" data-i18n="demoBadge">Interactive demo · Simulated marketplace</span>
+      <h2 data-i18n="studentPortal">Student portal</h2>
+      <p data-i18n="studentSub">Create a demo profile, apply, see explainable matching, and track milestones.</p>
+    </div>
+
+    <section class="card stack-gap">
+      <h3 data-i18n="profileTitle">Demo student profile</h3>
+      <p class="note note-amber">Use demo values only. Saved to localStorage — not a real registration.</p>
+      <form class="form" id="profile-form">
+        <div class="field"><label data-i18n="university">University</label><input name="university" required></div>
+        <div class="field"><label data-i18n="faculty">Faculty</label><input name="faculty" required></div>
+        <div class="field"><label data-i18n="major">Major</label><input name="major" required></div>
+        <div class="field"><label data-i18n="year">Academic year</label><input name="academic_year" type="number" min="1" max="6" required></div>
+        <div class="field"><label data-i18n="techSkills">Technical skills</label><input name="technical_skills" placeholder="Comma-separated" required></div>
+        <div class="field"><label data-i18n="softSkills">Soft skills</label><input name="soft_skills" placeholder="Comma-separated"></div>
+        <div class="field"><label data-i18n="interests">Project interests</label><input name="project_interests" placeholder="Comma-separated tags"></div>
+        <div class="field"><label data-i18n="availability">Availability (hrs/week)</label><input name="availability_hours_per_week" type="number" min="0" max="40" required></div>
+        <div class="field full"><label data-i18n="portfolio">Portfolio notes</label><textarea name="portfolio"></textarea></div>
+        <div class="field full"><label data-i18n="learningGoals">Learning objectives</label><input name="learning_objectives" placeholder="Comma-separated"></div>
+        <div class="full"><button class="btn btn-primary" type="submit" data-i18n="saveProfile">Save demo profile</button></div>
+      </form>
+      <div class="alert alert-ok" id="profile-ok" data-i18n="savedLocal">Saved locally in this browser (demo).</div>
+    </section>
+
+    <section class="card stack-gap">
+      <h3>Apply to a demonstration project</h3>
+      <form class="form" id="apply-form">
+        <div class="field"><label>Project</label><select name="projectId" id="apply-project"></select></div>
+        <div class="field"><label data-i18n="applicationStatus">Application status</label><input value="Ready to apply (demo)" disabled></div>
+        <div class="full"><button class="btn btn-primary" type="submit" data-i18n="applyStudent">Apply as Student</button></div>
+      </form>
+      <div id="applications"></div>
+    </section>
+
+    <section class="card stack-gap" id="match-section">
+      <h3 data-i18n="matchResults">Explainable matching results</h3>
+      <p class="note" data-i18n="fairness">This engine does not use gender, appearance, age, university prestige, or other irrelevant personal characteristics.</p>
+      <div id="match-panel"></div>
+      <div class="human-gate">
+        <strong data-i18n="humanApprove">Human approval required for final selection</strong>
+        <div style="margin-top:.8rem"><button class="btn btn-secondary btn-sm" type="button" id="approve-btn" data-i18n="approveSelection">Approve shortlist (demo)</button></div>
+        <div class="alert alert-ok" id="approve-ok">Shortlist approved in demo mode. Final selection remains a human decision.</div>
+      </div>
+    </section>
+
+    <section class="two-col">
+      <article class="card">
+        <h3 data-i18n="milestones">Milestones</h3>
+        <div id="student-milestones"></div>
+      </article>
+      <article class="card">
+        <h3 data-i18n="mentorFeedback">Mentor feedback</h3>
+        <div id="mentor-feedback"></div>
+      </article>
+    </section>
+  </div>
+</main>
+<footer class="l-footer" id="p-footer"></footer>
+<script src="/projects/assets/data.js"></script>
+<script src="/projects/assets/matching.js"></script>
+<script src="/projects/assets/i18n.js"></script>
+<script src="/projects/assets/projects.js"></script>
+<script>
+(function () {
+  var AP = AIHiveProjects;
+  AP.ui.boot('student');
+  var profile = AP.ui.ensureDemoProfile();
+  var applySel = document.getElementById('apply-project');
+  var pre = new URLSearchParams(location.search).get('apply');
+
+  function fillProfileForm(p) {
+    var f = document.getElementById('profile-form');
+    f.university.value = p.university || '';
+    f.faculty.value = p.faculty || '';
+    f.major.value = p.major || '';
+    f.academic_year.value = p.academic_year || 3;
+    f.technical_skills.value = (p.technical_skills || []).join(', ');
+    f.soft_skills.value = (p.soft_skills || []).join(', ');
+    f.project_interests.value = (p.project_interests || []).join(', ');
+    f.availability_hours_per_week.value = p.availability_hours_per_week || 10;
+    f.portfolio.value = Array.isArray(p.portfolio) ? p.portfolio.join('\n') : (p.portfolio || '');
+    f.learning_objectives.value = (p.learning_objectives || []).join(', ');
+  }
+
+  function split(v) {
+    return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+
+  function currentProfile() {
+    return AP.ui.readStore().profile || profile;
+  }
+
+  function refreshApplyOptions() {
+    applySel.innerHTML = '';
+    AP.PROJECTS.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = p.id;
+      o.textContent = p.id + ' — ' + AP.i18n.localize(p.title);
+      if (pre && pre === p.id) o.selected = true;
+      applySel.appendChild(o);
+    });
+  }
+
+  function renderMatch() {
+    var proj = AP.getProject(applySel.value) || AP.PROJECTS[0];
+    var student = currentProfile();
+    student.experience_tags = student.experience_tags || [];
+    var result = AP.scoreStudentForProject(student, proj, AP.STUDENTS);
+    var comps = Object.keys(result.components).map(function (k) {
+      return '<div class="comp-bar"><span>' + k.replace(/_/g, ' ') + '</span><div class="bar"><i style="width:' + result.components[k] + '%"></i></div><span>' + result.components[k] + '%</span></div>';
+    }).join('');
+    document.getElementById('match-panel').innerHTML =
+      '<p><strong>' + AP.i18n.localize(proj.title) + '</strong> · Weights: Tech 35% · Interests 25% · Availability 20% · Experience 10% · Learning 10%</p>' +
+      '<div class="match-panel" style="margin-top:1rem">' +
+      '<div class="score-ring" style="--pct:' + result.overall + '%"><div><strong>' + result.overall + '</strong><small data-i18n="matchScore">' + AP.i18n.t('matchScore') + '</small></div></div>' +
+      '<div class="comp-bars">' + comps + '</div></div>' +
+      '<div class="grid-2" style="margin-top:1.5rem">' +
+      '<div><h4 style="color:#fff">' + AP.i18n.t('strengths') + '</h4><ul class="detail-list">' + result.strengths.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h4 style="color:#fff">' + AP.i18n.t('gaps') + '</h4><ul class="detail-list">' + (result.skill_gaps.length ? result.skill_gaps.map(function (s) { return '<li>' + s + '</li>'; }).join('') : '<li>None significant</li>') + '</ul></div>' +
+      '<div><h4 style="color:#fff">' + AP.i18n.t('learning') + '</h4><ul class="detail-list">' + result.recommended_learning.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ul></div>' +
+      '<div><h4 style="color:#fff">' + AP.i18n.t('teammates') + '</h4><ul class="detail-list">' + (result.complementary_profiles.length ? result.complementary_profiles.map(function (s) { return '<li>' + s + '</li>'; }).join('') : '<li>No complementary peers suggested</li>') + '</ul></div>' +
+      '</div>';
+  }
+
+  function renderApps() {
+    var apps = AP.ui.readStore().applications || [];
+    document.getElementById('applications').innerHTML = apps.length ?
+      '<ul class="detail-list" style="margin-top:1rem">' + apps.map(function (a) {
+        var p = AP.getProject(a.projectId);
+        return '<li><strong>' + a.projectId + '</strong> ' + AP.i18n.localize(p.title) + ' — ' + AP.i18n.t(a.statusKey || 'applied') + '</li>';
+      }).join('') + '</ul>' : '';
+  }
+
+  function renderJourney() {
+    var eng = AP.ACTIVE_ENGAGEMENTS[1];
+    document.getElementById('student-milestones').innerHTML = '<ul class="detail-list">' + eng.milestones.map(function (m) {
+      return '<li><strong>Wk ' + m.week + '</strong> — ' + m.title + ' <span class="st">(' + m.status + ')</span></li>';
+    }).join('') + '</ul>';
+    document.getElementById('mentor-feedback').innerHTML =
+      '<p class="note">DEMONSTRATION DATA from ' + AP.MENTORS[1].name + '</p>' +
+      '<ul class="detail-list"><li>Strong process map — next, validate with one stakeholder interview (demo).</li>' +
+      '<li>Prototype scope looks achievable in weeks 5–6 with AIHiveHQ tooling support (demo).</li></ul>';
+  }
+
+  document.getElementById('profile-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var fd = new FormData(e.target);
+    var next = Object.assign({}, currentProfile(), {
+      university: fd.get('university'),
+      faculty: fd.get('faculty'),
+      major: fd.get('major'),
+      academic_year: Number(fd.get('academic_year')),
+      technical_skills: split(fd.get('technical_skills')),
+      soft_skills: split(fd.get('soft_skills')),
+      project_interests: split(fd.get('project_interests')),
+      availability_hours_per_week: Number(fd.get('availability_hours_per_week')),
+      portfolio: String(fd.get('portfolio') || '').split('\n').filter(Boolean),
+      learning_objectives: split(fd.get('learning_objectives')),
+      display_name: currentProfile().display_name || 'Demo Student (local)'
+    });
+    AP.ui.writeStore({ profile: next });
+    document.getElementById('profile-ok').classList.add('show');
+    renderMatch();
+  });
+
+  document.getElementById('apply-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var id = applySel.value;
+    var apps = AP.ui.readStore().applications || [];
+    apps.push({ at: new Date().toISOString(), projectId: id, statusKey: 'shortlisted' });
+    AP.ui.writeStore({ applications: apps });
+    renderApps();
+    renderMatch();
+  });
+
+  applySel.addEventListener('change', renderMatch);
+  document.getElementById('approve-btn').addEventListener('click', function () {
+    document.getElementById('approve-ok').classList.add('show');
+    AP.ui.writeStore({ humanApproved: true });
+  });
+
+  document.addEventListener('aihive:lang', function () { refreshApplyOptions(); renderMatch(); renderApps(); renderJourney(); });
+
+  fillProfileForm(profile);
+  refreshApplyOptions();
+  renderMatch();
+  renderApps();
+  renderJourney();
+})();
+</script>
+</body>
+</html>

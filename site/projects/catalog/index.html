@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project Catalog — AIHive Projects | AIHiveHQ</title>
+<meta name="description" content="Browse six demonstration business projects. Filter by skills, duration, target, and sponsorship status.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leadership/assets/leadership.css">
+<link rel="stylesheet" href="/projects/assets/projects.css">
+</head>
+<body data-page="catalog">
+<a class="sr-only" href="#main">Skip to content</a>
+<nav class="l-nav" id="p-nav" aria-label="Main"></nav>
+<main id="main" class="section">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow" data-i18n="demoBadge">Interactive demo · Simulated marketplace</span>
+      <h2 data-i18n="catalogTitle">Project catalog</h2>
+      <p data-i18n="catalogSub">Six demonstration projects. Filter by skills, duration, target, and sponsorship status.</p>
+    </div>
+    <div class="filters" id="filters">
+      <label><span data-i18n="filterSkills">Skills</span>
+        <select id="f-skill"><option value="" data-i18n="filterAll">All</option></select>
+      </label>
+      <label><span data-i18n="filterDuration">Duration</span>
+        <select id="f-duration">
+          <option value="" data-i18n="filterAll">All</option>
+          <option value="8">8 weeks</option>
+          <option value="12">12 weeks</option>
+        </select>
+      </label>
+      <label><span data-i18n="filterTarget">Target</span>
+        <select id="f-target">
+          <option value="" data-i18n="filterAll">All</option>
+          <option value="manufacturing">Manufacturing</option>
+          <option value="industrial">Industrial / commercial</option>
+          <option value="general">Companies &amp; organizations</option>
+          <option value="sme">SMEs / startups</option>
+          <option value="sports">Sports / universities</option>
+        </select>
+      </label>
+      <label><span data-i18n="filterStatus">Sponsorship</span>
+        <select id="f-status">
+          <option value="" data-i18n="filterAll">All</option>
+          <option value="open">Open</option>
+          <option value="sponsored">Sponsored</option>
+          <option value="in_review">In review</option>
+        </select>
+      </label>
+    </div>
+    <div class="project-grid" id="catalog-grid"></div>
+    <p id="empty" class="note" style="display:none;margin-top:1rem" data-i18n="emptyFilters">No projects match these filters.</p>
+  </div>
+</main>
+<footer class="l-footer" id="p-footer"></footer>
+<script src="/projects/assets/data.js"></script>
+<script src="/projects/assets/matching.js"></script>
+<script src="/projects/assets/i18n.js"></script>
+<script src="/projects/assets/projects.js"></script>
+<script>
+(function () {
+  var AP = AIHiveProjects;
+  AP.ui.boot('catalog');
+  var skillSel = document.getElementById('f-skill');
+  AP.ui.allSkills().forEach(function (s) {
+    var o = document.createElement('option');
+    o.value = s; o.textContent = s; skillSel.appendChild(o);
+  });
+  function render() {
+    var filters = {
+      skill: document.getElementById('f-skill').value,
+      duration: document.getElementById('f-duration').value,
+      target: document.getElementById('f-target').value,
+      status: document.getElementById('f-status').value
+    };
+    var list = AP.ui.filterProjects(filters);
+    var grid = document.getElementById('catalog-grid');
+    grid.innerHTML = list.map(AP.ui.projectCard).join('');
+    document.getElementById('empty').style.display = list.length ? 'none' : 'block';
+    AP.ui.revealInit();
+  }
+  document.getElementById('filters').addEventListener('change', render);
+  document.addEventListener('aihive:lang', render);
+  render();
+})();
+</script>
+</body>
+</html>
