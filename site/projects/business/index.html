@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Business Model — AIHive Projects | AIHiveHQ</title>
+<meta name="description" content="Illustrative project financial model for AIHive Projects. Demonstration assumptions only.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/leadership/assets/leadership.css">
+<link rel="stylesheet" href="/projects/assets/projects.css">
+</head>
+<body data-page="business">
+<a class="sr-only" href="#main">Skip to content</a>
+<nav class="l-nav" id="p-nav" aria-label="Main"></nav>
+<main id="main" class="section">
+  <div class="container stack-gap">
+    <div class="section-head">
+      <span class="eyebrow" data-i18n="demoBadge">Interactive demo · Simulated marketplace</span>
+      <h2 data-i18n="businessTitle">Illustrative project financial model</h2>
+      <p data-i18n="businessSub">Example sponsorship allocation — clearly labeled assumptions, not confirmed pricing.</p>
+    </div>
+
+    <div class="card stack-gap">
+      <p class="note note-amber" id="finance-disclaimer"></p>
+      <div class="dash-grid">
+        <div class="stat"><b id="fin-total">฿60,000</b><span data-i18n="sponsorship">Sponsorship</span></div>
+        <div class="stat"><b id="fin-students">฿24,000</b><span data-i18n="studentPay">Student compensation</span></div>
+        <div class="stat"><b id="fin-ai">฿6,000</b><span data-i18n="aiTools">AI tools &amp; infrastructure</span></div>
+      </div>
+      <div class="stat" style="max-width:360px"><b id="fin-consult">฿30,000</b><span data-i18n="consultingFee">AIHiveHQ consulting &amp; management</span></div>
+
+      <div class="finance-bars" id="finance-bars"></div>
+
+      <div class="pillars" style="grid-template-columns:1fr;margin-top:1rem">
+        <div class="pillar"><i class="dot"></i><div>
+          <b>How AIHiveHQ earns (illustrative)</b>
+          <span>Consulting, project management, and AI software services allocated from the sponsorship — not a confirmed price list.</span>
+        </div></div>
+        <div class="pillar"><i class="dot"></i><div>
+          <b>What companies receive</b>
+          <span>Designed project execution, student team delivery, mentor oversight, and reviewed deliverables (simulated in this demo).</span>
+        </div></div>
+        <div class="pillar"><i class="dot"></i><div>
+          <b>What students receive</b>
+          <span>Real project experience, portfolio artifacts, mentoring, and potential compensation (figures above are demonstration only).</span>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="card card-flagship" style="display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:center">
+      <div>
+        <h3>Explore the delivery cockpit</h3>
+        <p>See how consulting tracks milestones, risks, and acceptance across the 12-week model.</p>
+      </div>
+      <a class="btn btn-primary" href="/projects/consultant/" data-i18n="exploreConsultant">Explore as AIHiveHQ Consultant</a>
+    </div>
+  </div>
+</main>
+<footer class="l-footer" id="p-footer"></footer>
+<script src="/projects/assets/data.js"></script>
+<script src="/projects/assets/matching.js"></script>
+<script src="/projects/assets/i18n.js"></script>
+<script src="/projects/assets/projects.js"></script>
+<script>
+(function () {
+  var AP = AIHiveProjects;
+  AP.ui.boot('business');
+  function fmt(n) { return '฿' + n.toLocaleString('en-US'); }
+  function render() {
+    var f = AP.FINANCE_EXAMPLE;
+    document.getElementById('finance-disclaimer').textContent = AP.i18n.localize(f.disclaimer);
+    document.getElementById('fin-total').textContent = fmt(f.sponsorshipThb);
+    document.getElementById('fin-students').textContent = fmt(f.studentCompensationThb);
+    document.getElementById('fin-ai').textContent = fmt(f.aiToolsThb);
+    document.getElementById('fin-consult').textContent = fmt(f.consultingThb);
+    var total = f.sponsorshipThb;
+    var rows = [
+      { key: 'studentPay', amt: f.studentCompensationThb, cls: 'fin-student' },
+      { key: 'aiTools', amt: f.aiToolsThb, cls: 'fin-ai' },
+      { key: 'consultingFee', amt: f.consultingThb, cls: 'fin-consult' }
+    ];
+    document.getElementById('finance-bars').innerHTML = rows.map(function (r) {
+      var pct = Math.round((r.amt / total) * 100);
+      return '<div class="finance-row"><span data-i18n="' + r.key + '">' + AP.i18n.t(r.key) + '</span><b>' + fmt(r.amt) + ' (' + pct + '%)</b>' +
+        '<div class="finance-track"><i class="' + r.cls + '" style="width:' + pct + '%"></i></div></div>';
+    }).join('');
+  }
+  document.addEventListener('aihive:lang', render);
+  render();
+})();
+</script>
+</body>
+</html>
