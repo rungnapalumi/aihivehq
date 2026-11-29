@@ -35,6 +35,8 @@ before taking real inquiries.
 
 ## Production note
 
-`aihivehq.com` is a static site with no backend. If the Leadership pages are published there as-is,
-the form will show its error message (with the contact email) because `/api/leadership/inquiry`
-does not exist on a static host. Before launch, point the form's `data-endpoint` at a deployed backend.
+`aihivehq.com` is a static site with no backend. The live inquiry form therefore does **not** call
+`/api/leadership/inquiry`: on a valid submit it opens the visitor's own email app with a pre-filled
+`mailto:rungnapa@aihivehq.com` message (subject `AIHive Leadership inquiry – <company>`). Nothing is
+stored, and the page never claims the email was sent; the visitor must press Send. `leadership/server.py`
+and `leadership/inquiry.py` remain in the repo (tested, unused by the live site) for a future backend.

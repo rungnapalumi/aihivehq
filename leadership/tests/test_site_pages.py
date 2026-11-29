@@ -55,7 +55,19 @@ def test_inquiry_form_fields():
     html = read(PAGES["expedition"])
     for name in ["full_name", "company", "email", "phone", "participants", "duration", "objectives", "preferred_date", "additional", "consent"]:
         assert f'name="{name}"' in html, name
-    assert 'data-endpoint="/api/leadership/inquiry"' in html
+    assert 'data-recipient="rungnapa@aihivehq.com"' in html
+    assert 'data-endpoint' not in html  # live site has no backend
+    # plain address visible near the submit button as a fallback
+    assert 'href="mailto:rungnapa@aihivehq.com">rungnapa@aihivehq.com</a>' in html
+
+
+def test_live_site_makes_no_storage_or_delivery_claims():
+    for f in list(L.rglob("*.html")) + [L / "assets" / "inquiry.js"]:
+        text = re.sub(r"/\*.*?\*/", "", read(f), flags=re.S).lower()
+        for phrase in ["stored securely", "has been received", "may store", "has been sent", "email was sent"]:
+            assert phrase not in text, (f, phrase)
+    js = read(L / "assets" / "inquiry.js")
+    assert "fetch(" not in js and "/api/leadership" not in js
 
 
 def test_demo_labels_simulated_environment():

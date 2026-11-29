@@ -156,25 +156,25 @@
     <div class="section-head reveal">
       <span class="eyebrow">Corporate programs</span>
       <h2>Request a Corporate Program</h2>
-      <p>Tell us about your team and goals. We will tailor the expedition format, duration and location with you. Pricing is discussed individually.</p>
+      <p>Tell us about your team and goals. Submitting opens a pre-filled email to our team in your own email app. We will tailor the expedition format, duration and location with you. Pricing is discussed individually.</p>
     </div>
-    <form id="inquiry-form" class="panel form" novalidate data-endpoint="/api/leadership/inquiry">
+    <form id="inquiry-form" class="panel form" novalidate data-recipient="rungnapa@aihivehq.com">
       <div class="field"><label for="f-name">Full name</label><input id="f-name" name="full_name" autocomplete="name" required maxlength="120"><div class="err">Please enter your full name.</div></div>
       <div class="field"><label for="f-company">Company or organization</label><input id="f-company" name="company" autocomplete="organization" required maxlength="160"><div class="err">Please enter your company or organization.</div></div>
       <div class="field"><label for="f-email">Work email</label><input id="f-email" name="email" type="email" autocomplete="email" required maxlength="200"><div class="err">Please enter a valid work email.</div></div>
-      <div class="field"><label for="f-phone">Phone number <span class="opt">(optional)</span></label><input id="f-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"><div class="err">Please enter a valid phone number or leave it empty.</div></div>
+      <div class="field"><label for="f-phone">Phone number <span class="hint">(optional)</span></label><input id="f-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"><div class="err">Please enter a valid phone number or leave it empty.</div></div>
       <div class="field"><label for="f-participants">Estimated number of participants</label>
         <select id="f-participants" name="participants" required><option value="">Select…</option><option>1–10</option><option>11–25</option><option>26–50</option><option>51–100</option><option>100+</option></select><div class="err">Please select an estimate.</div></div>
       <div class="field"><label for="f-duration">Preferred program duration</label>
         <select id="f-duration" name="duration" required><option value="">Select…</option><option>Half day</option><option>Full day</option><option>Two days</option><option>Multi-week program</option><option>Not sure yet</option></select><div class="err">Please select a duration.</div></div>
       <div class="field full"><label for="f-objectives">Leadership development objectives</label><textarea id="f-objectives" name="objectives" required maxlength="2000" placeholder="What would you like your leaders or team to develop?"></textarea><div class="err">Please describe your objectives (at least 10 characters).</div></div>
       <div class="field"><label for="f-date">Preferred date</label><input id="f-date" name="preferred_date" type="date" required><div class="err">Please choose a date that is not in the past.</div></div>
-      <div class="field"><label for="f-extra">Additional requirements <span class="opt">(optional)</span></label><input id="f-extra" name="additional" maxlength="2000" placeholder="Location, accessibility, language…"></div>
+      <div class="field"><label for="f-extra">Additional requirements <span class="hint">(optional)</span></label><input id="f-extra" name="additional" maxlength="2000" placeholder="Location, accessibility, language…"></div>
       <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
-      <div class="field full"><label class="consent"><input type="checkbox" name="consent" id="f-consent" required> <span>I agree that AIHiveHQ may store the information in this form and use it only to respond to my inquiry about AIHive Leadership programs.</span></label><div class="err">Please give consent so we can respond to your inquiry.</div></div>
+      <div class="field full"><label class="consent"><input type="checkbox" name="consent" id="f-consent" required> <span>I agree that AIHiveHQ may use the information I send by email only to respond to my inquiry about AIHive Leadership programs.</span></label><div class="err">Please give consent so we can respond to your inquiry.</div></div>
       <div class="full" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center">
-        <button class="btn btn-primary" type="submit" id="f-submit">Send inquiry</button>
-        <span style="font-size:.85rem;color:var(--slate-400)">Business contact: rungnapa@aihivehq.com</span>
+        <button class="btn btn-primary" type="submit" id="f-submit">Send inquiry by email</button>
+        <span style="font-size:.85rem;color:var(--slate-400)">Opens your email app. Or email us directly: <a href="mailto:rungnapa@aihivehq.com">rungnapa@aihivehq.com</a></span>
       </div>
       <div class="full alert alert-ok" id="f-ok" role="status" aria-live="polite"></div>
       <div class="full alert alert-err" id="f-err" role="alert"></div>
