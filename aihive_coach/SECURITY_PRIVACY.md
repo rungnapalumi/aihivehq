@@ -115,32 +115,41 @@
 
 ---
 
+## Data Export
+
+### Current Capability
+✅ **IMPLEMENTED** for the current anonymous browser user
+
+**Where:**
+- **My Action Plans** → "My data" section (JSON + CSV download buttons)
+- **Privacy & Data** → "Download My Data" section (same exports)
+
+**What is exported:**
+- **JSON:** coaching sessions (including messages), action plans, progress notes, timestamps — filtered by the current `user_id`
+- **CSV:** action plans only (goal, insight, next action, dates, status)
+
+**Scoping:** Exports call `Database.export_user_data_json(user_id)` / `export_user_data_csv(user_id)`, which query only rows with that `user_id`. There is no login; the ID is an anonymous browser-session hash, so export covers what this browser session can see — not an authenticated account across devices.
+
+**Empty state:** A user with no sessions/plans still gets a valid JSON document with empty arrays (and a CSV header-only file for plans).
+
+**Status:** ✅ Export works for demo/preview use; not a full GDPR portability program (no account identity, ephemeral storage on free hosting)
+
+---
+
 ## Data Deletion
 
 ### Current Capability
-❌ **NOT IMPLEMENTED**
+✅ **IMPLEMENTED** for the current anonymous browser user
 
-**Missing:**
-- No "Delete my data" button
-- No "Delete account" function
-- No data export capability
-- No GDPR compliance tools
+**Where:** Privacy & Data → "Delete My Data" (with confirmation)
 
-**What Would Be Needed:**
-```python
-def delete_user_data(user_id: str):
-    """Delete all data for a user"""
-    db.query(DBSession).filter(DBSession.user_id == user_id).delete()
-    db.query(DBActionPlan).filter(DBActionPlan.user_id == user_id).delete()
-    db.query(DBAPIUsageLog).filter(
-        DBAPIUsageLog.session_id.in_(
-            db.query(DBSession.id).filter(DBSession.user_id == user_id)
-        )
-    ).delete()
-    db.commit()
-```
+**What is deleted:** Coaching sessions and action plans for the current `user_id` (also Tutor/Marketing rows when those modules are present). API usage logs are not removed by the current delete path.
 
-**Status:** ⚠️ **Data deletion missing - GDPR non-compliant**
+**Limitations:**
+- No authenticated "account" to delete — only the anonymous browser ID
+- Not a complete GDPR compliance toolkit (no consent records, no cross-device recovery)
+
+**Status:** ⚠️ Delete exists for this session's data; still not production GDPR-ready
 
 ---
 
@@ -177,6 +186,7 @@ def delete_user_data(user_id: str):
 2. API key security (server-side only)
 3. No XSS vulnerabilities (Streamlit handles escaping)
 4. Local persistence working
+5. Session-scoped data export (JSON + action-plan CSV) and delete
 
 ### ⚠️ Major Issues
 
@@ -190,10 +200,10 @@ def delete_user_data(user_id: str):
 - **Impact:** Cannot recover data, no account management
 - **Fix Required:** Implement auth system (OAuth, email/password)
 
-#### P0 - No Data Deletion
-- **Issue:** Cannot delete user data
-- **Impact:** GDPR non-compliant
-- **Fix Required:** Add delete functionality
+#### P1 - Deletion / export limited to anonymous session
+- **Issue:** Delete and export work only for the current browser anonymous ID
+- **Impact:** No cross-device account portability; incomplete GDPR story
+- **Fix Required:** Real auth + durable identity before treating as production compliance
 
 #### P1 - Session Management
 - **Issue:** Sessions don't persist across browsers
@@ -238,13 +248,13 @@ def delete_user_data(user_id: str):
 **Blocking Issues:**
 1. Data loss on Render (ephemeral disk)
 2. No authentication
-3. No data deletion
-4. No GDPR compliance
+3. Export/delete only cover the anonymous browser session (not a full account)
+4. Not GDPR-complete for production
 
 **Next Steps:**
 1. Migrate to PostgreSQL
 2. Implement authentication
-3. Add data management features
+3. Harden data management (export/delete already exist for session-scoped data)
 4. Write privacy policy
 5. Re-assess before production launch
 
@@ -282,10 +292,9 @@ pytest tests/test_database.py::test_user_isolation_action_plans -v
 
 ## Conclusion
 
-The app has good **isolation** and **API key security**, but **MUST NOT** accept real customer data until:
+The app has good **isolation**, **API key security**, and **session-scoped export/delete**, but **MUST NOT** accept real customer data until:
 - Persistent database implemented
 - Authentication added
-- Data deletion capability added
-- GDPR compliance achieved
+- GDPR compliance completed for authenticated accounts
 
 **Status:** Prototype-ready, NOT production-ready.
