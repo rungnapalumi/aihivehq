@@ -12,7 +12,7 @@
 | digital_coach E2E screenshots | `pytest tests/test_screenshots.py` | **1 passed** (not in CI) |
 | Monorepo | `PYTHONPATH=. python3 -m pytest -q -m "not e2e" --ignore=digital_coach/tests` | **311 passed**, 4 skipped, 32 deselected |
 
-CI: see GitHub Actions run on the push commit (workflow `Tests`).
+CI (green on frozen SHA): [Tests workflow run](https://github.com/rungnapalumi/aihivehq/actions/runs/47636778036).
 
 ## C1 — Crisis detection (CRITICAL)
 
