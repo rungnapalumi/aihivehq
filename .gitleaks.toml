@@ -17,4 +17,5 @@ regexes = [
   '''skey_live_QAFAKE''',
   '''qa-fake-openai-key-not-real''',
   '''qa-stage27-synthetic-secret-key''',
+  '''cafebabe:deadbeef''',
 ]

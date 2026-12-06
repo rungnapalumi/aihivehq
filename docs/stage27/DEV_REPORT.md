@@ -2,7 +2,7 @@
 
 ## Head SHA
 
-_Pending push — fill from CI after commit._
+`fc15137e11d447a9e0d4729ddf74f064a1f91238` (post-gitleaks fix: see CI below).
 
 ## Summary
 
@@ -57,7 +57,7 @@ Stage 2.7 remediation implements H1–H6 on branch `cursor/mission-001-stage-2-a
 | H3 stability | `for i in $(seq 10); do python3 -m pytest -q tests_qa_stage27 -m h3 -p no:cacheprovider \|\| break; done` | **10/10 passed** |
 | Developer `tests/` (default Postgres) | `cd digital_coach && PYTHONPATH=. python3 -m pytest -q tests -m "not e2e" -p no:cacheprovider` | **80 passed**, 1 deselected |
 | Developer on migrated PG (C-12) | `tests_qa_stage27/test_h5_migrations.py::test_developer_suite_passes_on_migrated_postgres` | **80 passed**, 1 deselected |
-| Repo root (excl. e2e) | `cd /path/to/repo && PYTHONPATH=digital_coach python3 -m pytest -q -m "not e2e"` | **391 passed** (311 outside `digital_coach/` tree + 80 in `digital_coach/tests/` when run from root config) |
+| Monorepo root `pytest.ini` paths | `python3 -m pytest -q -m "not e2e"` (from repo root) | **311 passed**, 4 skipped, 32 deselected |
 
 ### Failed / skipped / deselected
 
@@ -77,4 +77,4 @@ None.
 
 ## CI
 
-_Fill run URL for the exact head SHA after push._
+- https://github.com/rungnapalumi/aihivehq/actions/runs/47659009152 — `fc15137` — **failure** (gitleaks: synthetic test `SECRET_KEY` string and README example secret; fixed in follow-up commit).

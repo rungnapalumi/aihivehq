@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://coach:coach@localhost:5432/digital_coach")
-os.environ.setdefault("SECRET_KEY", "test-secret-key-with-sufficient-length-32bytes")
+os.environ.setdefault("SECRET_KEY", "qa-stage27-synthetic-secret-key-32bytes-min")
 os.environ.setdefault("AI_PROVIDER", "mock")
 os.environ.setdefault("PAYMENT_PROVIDER", "omise_mock")
 os.environ.setdefault("EMAIL_SENDER", "file")
