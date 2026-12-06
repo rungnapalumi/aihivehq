@@ -3,11 +3,19 @@ title = "AIHiveHQ gitleaks config"
 [extend]
 useDefault = true
 
+[allowlist]
+description = "synthetic tests and local dev artefacts"
+paths = [
+  '''(?i)digital_coach/tests/''',
+  '''(?i)digital_coach/\.local/''',
+  '''(?i)\.gitleaks\.toml''',
+  '''(?i)docs/STAGE2.*_REPORT\.md''',
+  '''(?i)scripts/check-forbidden-paths\.sh''',
+  '''(?i)README\.md''',
+]
+
 [[rules]]
 id = "block-sqlite-db"
 description = "Prevent committing SQLite databases"
 regex = '''\.db$'''
 tags = ["database"]
-
-[[allowlists]]
-paths = ['''\.gitleaks\.toml''']

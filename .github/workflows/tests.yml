@@ -24,6 +24,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
+      - name: Secret scan (gitleaks binary)
+        run: |
+          GITLEAKS_VERSION=8.24.3
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz
+          chmod +x gitleaks
+          ./gitleaks detect --source . --no-git -v
+      - name: Forbidden path guard
+        run: bash scripts/check-forbidden-paths.sh
       - name: Run unit tests (skip E2E)
         env:
           # Ensure demo mode: no OpenAI calls or secrets.
@@ -57,10 +65,13 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Secret scan (gitleaks binary)
+        run: |
+          GITLEAKS_VERSION=8.24.3
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz
+          chmod +x gitleaks
+          ./gitleaks version
+          ./gitleaks detect --source . --no-git -v
       - name: Forbidden path guard
         run: bash scripts/check-forbidden-paths.sh
       - name: Run digital_coach tests (skip Playwright E2E)
