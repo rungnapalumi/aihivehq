@@ -20,10 +20,11 @@ class ChargeResult:
     qr_image_uri: str | None = None
     paid: bool = False
     failure_code: str | None = None
-    is_test: bool = True
+    is_test: bool | None = True
     amount_satang: int | None = None
     currency: str | None = None
     metadata_order_id: str | None = None
+    source_type: str | None = "promptpay"
 
 
 class PaymentProvider(ABC):

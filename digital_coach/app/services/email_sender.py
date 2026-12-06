@@ -32,12 +32,12 @@ class FileEmailSender(EmailSender):
         }
         fname = self.outbox / f"{datetime.now(timezone.utc).timestamp()}_{email.replace('@', '_at_')}.json"
         fname.write_text(json.dumps(payload), encoding="utf-8")
-        logger.info("Magic link queued in local outbox for %s", email)
+        logger.info("Magic link queued in local outbox")
 
 
 class ConsoleEmailSender(EmailSender):
     def send_magic_link(self, email: str, link: str) -> None:
-        logger.info("Magic link for %s: %s", email, link)
+        logger.info("Magic link issued (console backend)")
 
 
 class SMTPEmailSender(EmailSender):

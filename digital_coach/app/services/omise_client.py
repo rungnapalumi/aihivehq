@@ -5,7 +5,22 @@ from urllib.parse import quote
 import httpx
 
 from app.config import settings
+from app.services.payment_policy import credential_allowed_for_env, omise_key_kind
 from app.services.payment_provider import ChargeRequest, ChargeResult, PaymentProvider
+
+
+class OmiseCredentialError(RuntimeError):
+    pass
+
+
+def _assert_omise_credentials_allowed() -> None:
+    key = settings.omise_secret_key or ""
+    if not key:
+        raise OmiseCredentialError("missing_omise_secret_key")
+    if settings.app_env != "production" and omise_key_kind(key) == "live":
+        raise OmiseCredentialError("live_omise_key_not_allowed")
+    if not credential_allowed_for_env():
+        raise OmiseCredentialError("payment_credential_env_mismatch")
 
 
 @dataclass
@@ -42,6 +57,7 @@ class OmiseMockProvider(PaymentProvider):
             amount_satang=req.amount_satang,
             currency=req.currency,
             metadata_order_id=req.order_id,
+            source_type=req.source_type,
         )
         _MOCK_STORE.charges[charge_id] = result
         return result
@@ -80,6 +96,7 @@ class OmiseLiveProvider(PaymentProvider):
         self.auth = (settings.omise_secret_key, "")
 
     def create_charge(self, req: ChargeRequest) -> ChargeResult:
+        _assert_omise_credentials_allowed()
         payload: dict = {
             "amount": req.amount_satang,
             "currency": req.currency.lower(),
@@ -105,6 +122,7 @@ class OmiseLiveProvider(PaymentProvider):
         return self._map(data)
 
     def retrieve_charge(self, charge_id: str) -> ChargeResult:
+        _assert_omise_credentials_allowed()
         with httpx.Client(timeout=30.0) as client:
             r = client.get(
                 f"{self.base}/charges/{charge_id}",
@@ -120,7 +138,10 @@ class OmiseLiveProvider(PaymentProvider):
         source = data.get("source") or {}
         qr = (source.get("scannable_code") or {}).get("image", {}).get("download_uri")
         md = data.get("metadata") or {}
-        livemode = bool(data.get("livemode", False))
+        is_test = None
+        if "livemode" in data:
+            is_test = not bool(data.get("livemode"))
+        src_type = (source.get("type") or "promptpay") if source else "promptpay"
         return ChargeResult(
             charge_id=data["id"],
             status=data.get("status", "pending"),
@@ -128,10 +149,11 @@ class OmiseLiveProvider(PaymentProvider):
             qr_image_uri=qr,
             paid=paid,
             failure_code=data.get("failure_code"),
-            is_test=not livemode,
+            is_test=is_test,
             amount_satang=data.get("amount"),
             currency=(data.get("currency") or "thb").upper(),
             metadata_order_id=md.get("order_id"),
+            source_type=src_type,
         )
 
 

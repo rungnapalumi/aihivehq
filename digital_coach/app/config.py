@@ -2,6 +2,7 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+ALLOWED_APP_ENVS = frozenset({"development", "test", "staging", "production"})
 DEV_APP_ENVS = frozenset({"development", "dev", "test"})
 SECURE_APP_ENVS = frozenset({"production", "staging"})
 
@@ -9,7 +10,7 @@ SECURE_APP_ENVS = frozenset({"production", "staging"})
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    app_env: str = "development"
+    app_env: str
     secret_key: str = "dev-insecure-change-me"
     database_url: str = "postgresql+psycopg://coach:coach@localhost:5432/digital_coach"
     public_base_url: str = "http://127.0.0.1:8000"
@@ -27,12 +28,20 @@ class Settings(BaseSettings):
     resend_api_key: str = ""
 
     auth_rate_limit_per_hour: int = 10
+    auth_rate_limit_per_account_per_hour: int = 10
+    auth_rate_limit_per_ip_per_hour: int = 10
+
+    moderation_timeout_seconds: float = 2.0
+    moderation_model: str = "omni-moderation-latest"
+
+    summary_context_max_chars: int = 40000
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     ai_provider: str = "mock"
     ai_request_timeout_seconds: float = 30.0
     ai_max_retries: int = 2
+    openai_max_sdk_retries: int = 0
 
     ai_max_input_chars: int = 1200
     ai_max_reply_tokens: int = 450

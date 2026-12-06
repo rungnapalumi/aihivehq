@@ -3,27 +3,32 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+is_allowed_env_example() {
+  local p="$1"
+  local base
+  base="$(basename "$p")"
+  [[ "$base" == ".env.example" || "$base" == ".env.sample" || "$base" == ".env.template" ]]
+}
+
 violations=0
-while IFS= read -r pattern; do
-  [[ -z "$pattern" || "$pattern" =~ ^# ]] && continue
-  if git ls-files -- "$pattern" 2>/dev/null | grep -q .; then
-    echo "FORBIDDEN PATH TRACKED: $pattern"
-    git ls-files -- "$pattern"
-    violations=$((violations + 1))
+while IFS= read -r -d '' file; do
+  rel="${file#./}"
+  if is_allowed_env_example "$rel"; then
+    continue
   fi
-done <<'PATTERNS'
-*.db
-*.sqlite
-.env
-.env.*
-**/credentials.json
-**/secrets.json
-PATTERNS
-# Synthetic fixtures under tests must remain allowed
-if git ls-files | grep -E '^digital_coach/tests/fixtures/.*\.(db|sqlite)$' >/dev/null; then
-  echo "Note: test fixtures present (allowed):"
-  git ls-files | grep -E '^digital_coach/tests/fixtures/.*\.(db|sqlite)$' || true
-fi
+  base="$(basename "$rel")"
+  case "$rel" in
+    *.db|*.sqlite|*.sqlite3) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+  esac
+  case "$base" in
+    .env|.env.local|.env.production) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+    credentials.json|secrets.json) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+    id_rsa|id_ed25519) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+    *.pem|*.p12|*.pfx) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+  esac
+done < <(git ls-files -z)
+
 if [[ "$violations" -gt 0 ]]; then
   echo "check-forbidden-paths: $violations violation(s)"
   exit 1

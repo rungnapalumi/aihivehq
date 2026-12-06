@@ -2,8 +2,11 @@ import json
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import flag_modified
 
+from app.config import settings
 from app.i18n import t
 from app.modes import COACHING_MODES
 from app.models import (
@@ -14,14 +17,21 @@ from app.models import (
     MessageStatus,
     User,
 )
-from app.services.ai_provider import AIProviderError, get_ai_provider
-from app.services.crisis import crisis_response, is_crisis_message_async
+from app.services.ai_provider import AIProviderError, AIProviderTimeout, get_ai_provider
+from app.services.crisis import (
+    RiskClass,
+    crisis_response,
+    evaluate_message_risk,
+    safety_check_response,
+)
+from app.services.crisis_moderation import moderation_is_crisis
 from app.services.encryption import decrypt_text, encrypt_text
 from app.services.session_memory import build_summary_context, empty_memory, update_memory_from_turn
 from app.services.spend_control import (
     SpendLimitExceeded,
     commit_spend_reservation,
     create_spend_reservation,
+    mark_reservation_uncertain,
     release_spend_reservation,
 )
 
@@ -33,6 +43,8 @@ class CoachingError(Exception):
 def build_conversation_history(messages: list[CoachingMessage]) -> list[tuple[str, str]]:
     history: list[tuple[str, str]] = []
     for m in sorted(messages, key=lambda x: x.created_at):
+        if m.status in (MessageStatus.crisis_routed, MessageStatus.safety_check):
+            continue
         if m.user_text:
             history.append(("user", decrypt_text(m.user_text) or ""))
         if m.assistant_text:
@@ -67,6 +79,20 @@ def start_session(db: Session, user: User, entitlement: Entitlement) -> Coaching
     return session
 
 
+async def _moderation_flag(text: str) -> tuple[bool | None, bool]:
+    try:
+        return await moderation_is_crisis(text), False
+    except Exception:
+        return None, True
+
+
+def _persist_memory(db: Session, session: CoachingSession, mem: dict) -> None:
+    session.session_memory_json = mem
+    flag_modified(session, "session_memory_json")
+    db.add(session)
+    db.commit()
+
+
 async def process_user_message(
     db: Session,
     session: CoachingSession,
@@ -86,21 +112,55 @@ async def process_user_message(
         existing.assistant_text = decrypt_text(existing.assistant_text)
         return existing
 
-    if await is_crisis_message_async(user_text):
+    mem = session.session_memory_json or empty_memory()
+    prior_explicit = bool(mem.get("prior_explicit_risk"))
+    recent_user = [
+        t.get("text", "")
+        for t in (mem.get("turns") or [])
+        if isinstance(t, dict) and t.get("role") == "user"
+    ][-4:]
+    conversation_context = "\n".join(recent_user).strip() or None
+    mod_flag, mod_failed = await _moderation_flag(user_text)
+    decision = await evaluate_message_risk(
+        user_text,
+        prior_explicit=prior_explicit,
+        conversation_context=conversation_context,
+        moderation_flag=mod_flag if mod_flag is not None else False,
+        moderation_failed=mod_failed or mod_flag is None,
+    )
+
+    if decision.route_crisis:
+        reply = crisis_response(session.locale)
+        status = MessageStatus.crisis_routed
+    elif decision.route_safety:
+        reply = safety_check_response(session.locale)
+        status = MessageStatus.safety_check
+    else:
+        reply = None
+        status = None
+
+    if status is not None:
         msg = CoachingMessage(
             session_id=session.id,
             idempotency_key=idempotency_key,
             role="user",
             user_text=encrypt_text(user_text),
-            assistant_text=encrypt_text(crisis_response(session.locale)),
-            status=MessageStatus.crisis_routed,
+            assistant_text=encrypt_text(reply),
+            status=status,
             credit_deducted=False,
         )
         db.add(msg)
-        db.commit()
+        mem = update_memory_from_turn(mem, user_text, reply, locale=session.locale, status=status.value)
+        session.session_memory_json = mem
+        flag_modified(session, "session_memory_json")
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            return await process_user_message(db, session, user_text, idempotency_key, ai_fail=ai_fail)
         db.refresh(msg)
         msg.user_text = user_text
-        msg.assistant_text = crisis_response(session.locale)
+        msg.assistant_text = reply
         return msg
 
     entitlement = db.scalar(
@@ -119,7 +179,11 @@ async def process_user_message(
         credit_deducted=False,
     )
     db.add(msg)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return await process_user_message(db, session, user_text, idempotency_key, ai_fail=ai_fail)
     db.refresh(msg)
 
     history = build_conversation_history([m for m in session.messages if m.id != msg.id])
@@ -130,14 +194,20 @@ async def process_user_message(
         provider.fail_next = True  # type: ignore[attr-defined]
 
     try:
-        reservation_id = create_spend_reservation(db, session.id, 0.02)
+        reservation_id = create_spend_reservation(db, session.id, 0.02, request_id=idempotency_key)
     except SpendLimitExceeded as exc:
         raise CoachingError(exc.reason) from exc
+
     try:
         result = await provider.coach_reply(system_prompt, user_text, history)
     except SpendLimitExceeded as exc:
         release_spend_reservation(db, reservation_id)
         raise CoachingError(exc.reason) from exc
+    except AIProviderTimeout as exc:
+        mark_reservation_uncertain(db, reservation_id)
+        msg.status = MessageStatus.failed
+        db.commit()
+        raise CoachingError("ai_timeout") from exc
     except AIProviderError as exc:
         release_spend_reservation(db, reservation_id)
         msg.status = MessageStatus.failed
@@ -162,9 +232,11 @@ async def process_user_message(
             final_msg.status = MessageStatus.processed
         sess = finalize_db.get(CoachingSession, session.id)
         if sess:
-            sess.session_memory_json = update_memory_from_turn(
-                sess.session_memory_json or empty_memory(), user_text, result.text
+            new_mem = update_memory_from_turn(
+                sess.session_memory_json or empty_memory(), user_text, result.text, locale=session.locale
             )
+            sess.session_memory_json = new_mem
+            flag_modified(sess, "session_memory_json")
         finalize_db.add(
             AIUsageLog(
                 session_id=session.id,
@@ -181,6 +253,7 @@ async def process_user_message(
         finalize_db.close()
 
     db.refresh(msg)
+    db.refresh(session)
     msg.user_text = user_text
     msg.assistant_text = result.text
     return msg
@@ -188,7 +261,16 @@ async def process_user_message(
 
 async def generate_summary(db: Session, session: CoachingSession, goals: str = "") -> dict:
     messages = list(session.messages)
-    context_blob = build_summary_context(session.session_memory_json or empty_memory(), messages, goals)
+    budget = settings.summary_context_max_chars
+    goal_reserve = len(goals) + 1 if goals else 1
+    context_blob = build_summary_context(
+        session.session_memory_json or empty_memory(),
+        messages,
+        goals,
+        locale=session.locale,
+    )
+    if len(context_blob) + goal_reserve > budget:
+        context_blob = context_blob[: max(0, budget - goal_reserve)]
 
     provider = get_ai_provider()
     mode = COACHING_MODES[session.mode_slug]

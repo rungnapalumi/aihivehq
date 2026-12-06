@@ -27,6 +27,10 @@ class AIProviderError(Exception):
     pass
 
 
+class AIProviderTimeout(AIProviderError):
+    pass
+
+
 class AIProvider(ABC):
     @abstractmethod
     async def coach_reply(self, system_prompt: str, user_message: str, history: list[tuple[str, str]]) -> AIResult:
@@ -37,6 +41,14 @@ class AIProvider(ABC):
         self, system_prompt: str, transcript_lines: list[str], goals: str
     ) -> AIResult:
         pass
+
+
+_override_provider: AIProvider | None = None
+
+
+def set_ai_provider(provider: AIProvider | None) -> None:
+    global _override_provider
+    _override_provider = provider
 
 
 def estimate_cost_usd(prompt_tokens: int, completion_tokens: int) -> float:
@@ -89,7 +101,11 @@ class OpenAIProvider(AIProvider):
     def __init__(self):
         from openai import AsyncOpenAI
 
-        self.client = AsyncOpenAI(api_key=settings.openai_api_key, timeout=settings.ai_request_timeout_seconds)
+        self.client = AsyncOpenAI(
+            api_key=settings.openai_api_key,
+            timeout=settings.ai_request_timeout_seconds,
+            max_retries=settings.openai_max_sdk_retries,
+        )
         self.model = settings.openai_model
         self.max_retries = settings.ai_max_retries
 
@@ -110,6 +126,8 @@ class OpenAIProvider(AIProvider):
                 break
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
+                if exc.__class__.__name__ in ("APITimeoutError", "TimeoutError", "ReadTimeout"):
+                    raise AIProviderTimeout(str(exc)) from exc
         else:
             raise AIProviderError(str(last_exc)) from last_exc
         usage = resp.usage
@@ -155,6 +173,8 @@ class OpenAIProvider(AIProvider):
 
 
 def get_ai_provider() -> AIProvider:
+    if _override_provider is not None:
+        return _override_provider
     if settings.is_secure_env():
         if settings.ai_provider != "openai" or not settings.openai_api_key:
             raise RuntimeError("secure env requires OpenAI provider")

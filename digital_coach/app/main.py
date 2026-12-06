@@ -11,13 +11,7 @@ from app.startup_checks import ConfigurationError, validate_settings
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    try:
-        validate_settings()
-    except ConfigurationError as exc:
-        from app.config import settings
-
-        if settings.is_secure_env():
-            raise
+    validate_settings()
     init_db()
     yield
 

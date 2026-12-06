@@ -42,6 +42,23 @@ def reset_db(request):
     if request.node.get_closest_marker("no_db_reset"):
         yield
         return
+    if os.environ.get("DC_TEST_SCHEMA") == "alembic":
+        with engine.begin() as conn:
+            conn.execute(
+                __import__("sqlalchemy").text(
+                    "TRUNCATE spend_reservations, ai_usage_logs, coaching_messages, coaching_sessions, "
+                    "entitlements, payment_orders, payment_webhook_events, analytics_events, "
+                    "magic_link_tokens, auth_rate_limits, users RESTART IDENTITY CASCADE"
+                )
+            )
+            conn.execute(
+                __import__("sqlalchemy").text(
+                    "INSERT INTO spend_budgets (id, cumulative_spend_usd) VALUES (1, 0) "
+                    "ON CONFLICT (id) DO UPDATE SET cumulative_spend_usd = 0"
+                )
+            )
+        yield
+        return
     Base.metadata.drop_all(bind=engine)
     engine.dispose()
     Base.metadata.create_all(bind=engine)

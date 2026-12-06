@@ -98,7 +98,17 @@ def promptpay_page(order_id: uuid.UUID, request: Request, db: DbDep, user: User 
 
 @router.get("/status/{order_id}")
 def payment_status(order_id: uuid.UUID, db: DbDep, user: User = Depends(require_user)):
-    order = verify_and_finalize(db, order_id, user_id=user.id)
+    try:
+        order = verify_and_finalize(db, order_id, user_id=user.id)
+    except PaymentError as exc:
+        code = 400
+        if str(exc) == "forbidden":
+            code = 403
+        elif str(exc) == "order_not_found":
+            code = 404
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail="payment_verify_failed") from exc
     return {"status": order.status.value, "order_id": str(order.id)}
 
 
@@ -107,7 +117,8 @@ def simulate_payment(order_id: uuid.UUID, db: DbDep, user: User = Depends(requir
     try:
         order = simulate_mock_payment(db, order_id, user.id)
     except PaymentError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        code = 403 if str(exc) == "forbidden" else (404 if str(exc) == "order_not_found" else 400)
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
     return RedirectResponse(url=f"/payments/confirmation/{order.id}", status_code=303)
 
 

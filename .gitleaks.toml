@@ -4,18 +4,17 @@ title = "AIHiveHQ gitleaks config"
 useDefault = true
 
 [allowlist]
-description = "synthetic tests and local dev artefacts"
+description = "narrow exemptions only"
 paths = [
-  '''(?i)digital_coach/tests/''',
-  '''(?i)digital_coach/\.local/''',
-  '''(?i)\.gitleaks\.toml''',
-  '''(?i)docs/STAGE2.*_REPORT\.md''',
-  '''(?i)scripts/check-forbidden-paths\.sh''',
-  '''(?i)README\.md''',
+  '''(?i)\.gitleaks\.toml$''',
+  '''(?i)docs/stage2.*_report\.md$''',
+  '''(?i)docs/stage25_report\.md$''',
+  '''(?i)docs/stage26_report\.md$''',
+  '''(?i)tests_qa_stage27/qa_support\.py$''',
 ]
-
-[[rules]]
-id = "block-sqlite-db"
-description = "Prevent committing SQLite databases"
-regex = '''\.db$'''
-tags = ["database"]
+regexes = [
+  '''skey_test_QAFAKE''',
+  '''skey_live_QAFAKE''',
+  '''qa-fake-openai-key-not-real''',
+  '''qa-stage27-synthetic-secret-key''',
+]

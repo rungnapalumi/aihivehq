@@ -28,16 +28,27 @@ def create_or_get_user(db: Session, email: str, locale: str = "en") -> User:
     return user
 
 
-def _check_rate_limit(db: Session, email: str, ip: str | None) -> bool:
-    key = f"{email.strip().lower()}:{ip or 'unknown'}"
+def _bump_limit(db: Session, key: str, limit: int) -> bool:
     row = db.get(AuthRateLimit, key)
     now = datetime.now(timezone.utc)
     if row and row.window_start > now - timedelta(hours=1):
-        if row.attempt_count >= settings.auth_rate_limit_per_hour:
+        if row.attempt_count >= limit:
             return False
         row.attempt_count += 1
     else:
         db.merge(AuthRateLimit(key=key, attempt_count=1, window_start=now))
+    return True
+
+
+def _check_rate_limit(db: Session, email: str, ip: str | None) -> bool:
+    account_key = f"acct:{email.strip().lower()}"
+    ip_key = f"ip:{ip or 'unknown'}"
+    if not _bump_limit(db, account_key, settings.auth_rate_limit_per_account_per_hour):
+        db.commit()
+        return False
+    if not _bump_limit(db, ip_key, settings.auth_rate_limit_per_ip_per_hour):
+        db.commit()
+        return False
     db.commit()
     return True
 

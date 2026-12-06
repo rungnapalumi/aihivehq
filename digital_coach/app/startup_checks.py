@@ -1,4 +1,5 @@
-from app.config import DEV_APP_ENVS, SECURE_APP_ENVS
+from app.config import ALLOWED_APP_ENVS, DEV_APP_ENVS, SECURE_APP_ENVS
+from app.services.payment_policy import credential_allowed_for_env, omise_key_kind
 
 
 class ConfigurationError(Exception):
@@ -9,9 +10,15 @@ def validate_settings() -> None:
     from app.config import get_settings
 
     settings = get_settings()
-    allowed = DEV_APP_ENVS | SECURE_APP_ENVS
-    if settings.app_env not in allowed:
+    if settings.app_env not in ALLOWED_APP_ENVS:
         raise ConfigurationError(f"unknown APP_ENV '{settings.app_env}'")
+
+    if settings.payment_provider == "omise" and settings.omise_secret_key:
+        kind = omise_key_kind(settings.omise_secret_key)
+        if settings.app_env == "production" and kind != "live":
+            raise ConfigurationError("production requires live Omise secret key")
+        if settings.app_env in ("staging", "development", "test") and kind == "live":
+            raise ConfigurationError("live Omise secret key not allowed in this environment")
 
     if settings.is_secure_env():
         if len(settings.secret_key) < 32 or settings.secret_key.startswith("dev-"):
@@ -28,7 +35,8 @@ def validate_settings() -> None:
             raise ConfigurationError("secure env forbids payment simulation")
         if not settings.message_encryption_key:
             raise ConfigurationError("secure env requires MESSAGE_ENCRYPTION_KEY")
+        if not credential_allowed_for_env():
+            raise ConfigurationError("secure env payment credential mismatch")
 
     if settings.app_env not in DEV_APP_ENVS and settings.allow_dev_payment_simulation:
-        if not settings.is_dev_env():
-            raise ConfigurationError("payment simulation only allowed in dev/test envs")
+        raise ConfigurationError("payment simulation only allowed in dev/test envs")

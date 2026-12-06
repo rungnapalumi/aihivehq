@@ -108,18 +108,11 @@ def finish_early(
 
 
 @router.get("/coach/{session_id}/summary", response_class=HTMLResponse)
-async def summary_page(session_id: uuid.UUID, request: Request, db: DbDep, user: User = Depends(require_user)):
+def summary_page(session_id: uuid.UUID, request: Request, db: DbDep, user: User = Depends(require_user)):
     session = get_session_for_user(db, session_id, user.id)
     if not session:
         raise HTTPException(status_code=404)
     locale = get_locale(request, user)
-    if not session.summary_json:
-        try:
-            await generate_summary(db, session)
-            track_event(db, "session_completed", user_id=user.id, properties={"session_id": str(session.id)})
-        except CoachingError:
-            pass
-    session = get_session_for_user(db, session_id, user.id)
     return templates.TemplateResponse(
         request,
         "summary.html",
@@ -132,6 +125,25 @@ async def summary_page(session_id: uuid.UUID, request: Request, db: DbDep, user:
             **template_extras(user),
         },
     )
+
+
+@router.post("/coach/{session_id}/summary")
+async def summary_generate(
+    session_id: uuid.UUID,
+    db: DbDep,
+    user: User = Depends(require_user),
+    _: None = Depends(verify_csrf),
+):
+    session = get_session_for_user(db, session_id, user.id)
+    if not session:
+        raise HTTPException(status_code=404)
+    if not session.summary_json:
+        try:
+            await generate_summary(db, session)
+            track_event(db, "session_completed", user_id=user.id, properties={"session_id": str(session.id)})
+        except CoachingError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return RedirectResponse(url=f"/coach/{session_id}/summary", status_code=303)
 
 
 @router.get("/coach/{session_id}/feedback", response_class=HTMLResponse)
