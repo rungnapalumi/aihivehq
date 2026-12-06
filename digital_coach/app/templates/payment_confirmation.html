@@ -3,7 +3,6 @@
 <section class="card">
   <h1>Payment confirmed</h1>
   <p>Order {{ order.external_order_id }} · {{ order.status.value }}</p>
-  <p>20 coaching messages unlocked for mode {{ order.mode_slug }}.</p>
   {% if entitlement_id %}
   <a class="btn" href="/sessions/start/{{ entitlement_id }}">Start coaching</a>
   {% endif %}

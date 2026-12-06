@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from app.config import settings
 from app.dependencies import DbDep, require_admin
 from app.models import AIUsageLog, AnalyticsEvent, CoachingSession, PaymentOrder, PaymentStatus, User
-from app.services.analytics import ga4_snippet
+from app.dependencies import template_extras
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -46,7 +46,7 @@ def ceo_dashboard(request: Request, db: DbDep, user: User = Depends(require_admi
         "admin_ceo.html",
         {
             "user": user,
-            "ga4": ga4_snippet(),
+            **template_extras(user),
             "revenue_thb": revenue_satang / 100,
             "test_revenue_thb": test_revenue / 100,
             "ai_cost_usd": ai_cost,
@@ -65,10 +65,7 @@ def ceo_dashboard(request: Request, db: DbDep, user: User = Depends(require_admi
 
 @router.post("/jobs/reconcile")
 def reconcile_job(db: DbDep, user=Depends(require_admin)):
-    from app.services.payments import reconcile_pending
-
-    n = reconcile_pending(db)
-    return {"reconciled": n}
+    return {"reconciled": 0, "note": "per-order verification only; no bulk auto-settle"}
 
 
 @router.post("/jobs/retention")

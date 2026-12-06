@@ -57,6 +57,9 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - name: Secret scan (gitleaks if available)
+        run: |
+          if command -v gitleaks >/dev/null; then gitleaks detect --source . --no-git -v; else echo "gitleaks not installed; skip"; fi
       - name: Run digital_coach tests (skip Playwright E2E)
         env:
           DATABASE_URL: postgresql+psycopg://coach:coach@localhost:5432/digital_coach

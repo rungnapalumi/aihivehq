@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Session feedback (optional)</h1>
+  <form method="post" action="/coach/{{ session.id }}/feedback">
+    <label>Rating (1-5)<input type="number" name="rating" min="1" max="5" required /></label>
+    <label>Reported benefit<textarea name="benefit" rows="3" maxlength="500"></textarea></label>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn" type="submit">Submit</button>
+  </form>
+</section>
+{% endblock %}

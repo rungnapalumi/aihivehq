@@ -1,4 +1,6 @@
+import base64
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 
@@ -14,33 +16,61 @@ class MockChargeStore:
 _MOCK_STORE = MockChargeStore(charges={})
 
 
+def _mock_qr_data_uri(order_id: str, charge_id: str) -> str:
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">'
+        f'<rect width="100%" height="100%" fill="#fff"/>'
+        f'<text x="12" y="120" font-size="10">MOCK PromptPay QR</text>'
+        f'<text x="12" y="140" font-size="8">{quote(charge_id)[:30]}</text></svg>'
+    )
+    b64 = base64.b64encode(svg.encode()).decode()
+    return f"data:image/svg+xml;base64,{b64}"
+
+
 class OmiseMockProvider(PaymentProvider):
     def create_charge(self, req: ChargeRequest) -> ChargeResult:
         charge_id = f"chrg_test_{req.order_id[-12:]}"
         paid = req.source_type == "card" and req.token is not None
+        qr = None if paid else _mock_qr_data_uri(req.order_id, charge_id)
         result = ChargeResult(
             charge_id=charge_id,
             status="successful" if paid else "pending",
             authorize_uri=None if paid else f"https://pay.omise.co/promptpay/{charge_id}",
+            qr_image_uri=qr,
             paid=paid,
             is_test=True,
+            amount_satang=req.amount_satang,
+            currency=req.currency,
+            metadata_order_id=req.order_id,
         )
         _MOCK_STORE.charges[charge_id] = result
         return result
 
     def retrieve_charge(self, charge_id: str) -> ChargeResult:
         if charge_id not in _MOCK_STORE.charges:
-            return ChargeResult(charge_id=charge_id, status="failed", paid=False, is_test=True)
+            return ChargeResult(
+                charge_id=charge_id,
+                status="failed",
+                paid=False,
+                is_test=True,
+                amount_satang=settings.product_price_satang,
+                currency="THB",
+            )
         return _MOCK_STORE.charges[charge_id]
 
     @staticmethod
-    def mark_paid(charge_id: str) -> None:
+    def simulate_paid(charge_id: str, order) -> None:
         if charge_id in _MOCK_STORE.charges:
+            prev = _MOCK_STORE.charges[charge_id]
             _MOCK_STORE.charges[charge_id] = ChargeResult(
                 charge_id=charge_id,
                 status="successful",
                 paid=True,
                 is_test=True,
+                qr_image_uri=prev.qr_image_uri,
+                amount_satang=order.amount_satang,
+                currency=order.currency,
+                metadata_order_id=order.external_order_id,
             )
 
 
@@ -87,17 +117,29 @@ class OmiseLiveProvider(PaymentProvider):
 
     def _map(self, data: dict) -> ChargeResult:
         paid = data.get("paid") is True or data.get("status") == "successful"
+        source = data.get("source") or {}
+        qr = (source.get("scannable_code") or {}).get("image", {}).get("download_uri")
+        md = data.get("metadata") or {}
+        livemode = bool(data.get("livemode", False))
         return ChargeResult(
             charge_id=data["id"],
             status=data.get("status", "pending"),
-            authorize_uri=(data.get("authorize_uri") or (data.get("source") or {}).get("scannable_code", {}).get("image", {}).get("download_uri")),
+            authorize_uri=data.get("authorize_uri"),
+            qr_image_uri=qr,
             paid=paid,
             failure_code=data.get("failure_code"),
-            is_test=not str(data.get("livemode", False)).lower() == "true" if "livemode" in data else True,
+            is_test=not livemode,
+            amount_satang=data.get("amount"),
+            currency=(data.get("currency") or "thb").upper(),
+            metadata_order_id=md.get("order_id"),
         )
 
 
 def get_payment_provider() -> PaymentProvider:
+    if settings.is_production():
+        if settings.payment_provider != "omise" or not settings.omise_secret_key:
+            raise RuntimeError("production requires live Omise configuration")
+        return OmiseLiveProvider()
     if settings.payment_provider == "omise" and settings.omise_secret_key:
         return OmiseLiveProvider()
     return OmiseMockProvider()

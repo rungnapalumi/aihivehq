@@ -17,9 +17,13 @@ class ChargeResult:
     charge_id: str
     status: str
     authorize_uri: str | None = None
+    qr_image_uri: str | None = None
     paid: bool = False
     failure_code: str | None = None
     is_test: bool = True
+    amount_satang: int | None = None
+    currency: str | None = None
+    metadata_order_id: str | None = None
 
 
 class PaymentProvider(ABC):

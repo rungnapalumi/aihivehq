@@ -1,0 +1,13 @@
+title = "AIHiveHQ gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "block-sqlite-db"
+description = "Prevent committing SQLite databases"
+regex = '''\.db$'''
+tags = ["database"]
+
+[[allowlists]]
+paths = ['''\.gitleaks\.toml''']

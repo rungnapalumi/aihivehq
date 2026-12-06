@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="card">
-  <h1>Account & privacy</h1>
+  <h1>Account & history</h1>
   {% if user %}
   <p>Signed in as {{ user.email }}</p>
-  <form method="post" action="/account/export"><button class="btn btn-secondary" type="submit">{{ t('export_data') }}</button></form>
-  <form method="post" action="/account/delete" style="margin-top:1rem;"><button class="btn" type="submit">{{ t('delete_data') }}</button></form>
+  <h2>Sessions</h2>
+  <ul>{% for s in sessions %}<li><a href="/coach/{{ s.id }}">Resume {{ s.mode_slug }}</a> · summary {% if s.summary_json %}yes{% else %}no{% endif %}</li>{% endfor %}</ul>
+  <h2>Payments (retained for accounting)</h2>
+  <ul>{% for o in orders %}<li>{{ o.external_order_id }} — {{ o.status.value }} — test={{ o.is_test }}</li>{% endfor %}</ul>
+  <form method="post" action="/account/export"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn btn-secondary" type="submit">{{ t('export_data') }}</button></form>
+  <form method="post" action="/account/delete" style="margin-top:1rem;"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn" type="submit">{{ t('delete_data') }}</button></form>
   {% else %}
   <a href="/sign-in">{{ t('sign_in') }}</a>
   {% endif %}

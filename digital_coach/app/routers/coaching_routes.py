@@ -2,27 +2,37 @@ import uuid
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from app.templating import templates
 from sqlalchemy import select
 
-from app.dependencies import DbDep, get_locale, require_user
+from app.dependencies import DbDep, get_locale, require_user, template_extras, verify_csrf
 from app.i18n import t
 from app.models import CoachingSession, Entitlement, User
 from app.services.analytics import track_event
 from app.services.coaching import CoachingError, generate_summary, get_session_for_user, process_user_message, start_session
+from app.templating import templates
 
 router = APIRouter(tags=["coaching"])
 
 
-@router.post("/sessions/start/{entitlement_id}")
-def start_coaching_session(entitlement_id: uuid.UUID, db: DbDep, user: User = Depends(require_user)):
-    ent = db.scalar(
-        select(Entitlement).where(Entitlement.id == entitlement_id, Entitlement.user_id == user.id)
-    )
+def _start_session(db, user, entitlement_id: uuid.UUID) -> CoachingSession:
+    ent = db.scalar(select(Entitlement).where(Entitlement.id == entitlement_id, Entitlement.user_id == user.id))
     if not ent:
         raise HTTPException(status_code=404)
-    session = start_session(db, user, ent)
-    track_event(db, "mode_selected", user_id=user.id, properties={"mode": ent.mode_slug})
+    return start_session(db, user, ent)
+
+
+@router.get("/sessions/start/{entitlement_id}")
+def start_coaching_session_get(entitlement_id: uuid.UUID, db: DbDep, user: User = Depends(require_user)):
+    session = _start_session(db, user, entitlement_id)
+    track_event(db, "mode_selected", user_id=user.id, properties={"mode": session.mode_slug})
+    return RedirectResponse(url=f"/coach/{session.id}", status_code=303)
+
+
+@router.post("/sessions/start/{entitlement_id}")
+def start_coaching_session_post(
+    entitlement_id: uuid.UUID, db: DbDep, user: User = Depends(require_user), _: None = Depends(verify_csrf)
+):
+    session = _start_session(db, user, entitlement_id)
     return RedirectResponse(url=f"/coach/{session.id}", status_code=303)
 
 
@@ -33,7 +43,7 @@ def coach_ui(session_id: uuid.UUID, request: Request, db: DbDep, user: User = De
         raise HTTPException(status_code=404)
     ent = db.get(Entitlement, session.entitlement_id)
     locale = get_locale(request, user)
-    low_notice = ent and ent.messages_remaining <= 5
+    err = request.query_params.get("error")
     return templates.TemplateResponse(
         request,
         "coach.html",
@@ -43,7 +53,9 @@ def coach_ui(session_id: uuid.UUID, request: Request, db: DbDep, user: User = De
             "t": lambda k: t(locale, k),
             "session": session,
             "remaining": ent.messages_remaining if ent else 0,
-            "low_notice": low_notice,
+            "low_notice": ent and ent.messages_remaining <= 5,
+            "error_message": t(locale, "error_ai") if err == "ai" else None,
+            **template_extras(user),
         },
     )
 
@@ -79,19 +91,22 @@ async def coach_form_message(
     user: User = Depends(require_user),
     text: str = Form(...),
     idempotency_key: str = Form(...),
+    _: None = Depends(verify_csrf),
 ):
     session = get_session_for_user(db, session_id, user.id)
     if not session:
         raise HTTPException(status_code=404)
     try:
         await process_user_message(db, session, text, idempotency_key)
+        return RedirectResponse(url=f"/coach/{session_id}", status_code=303)
     except CoachingError:
-        pass
-    return RedirectResponse(url=f"/coach/{session_id}", status_code=303)
+        return RedirectResponse(url=f"/coach/{session_id}?error=ai", status_code=303)
 
 
 @router.post("/coach/{session_id}/finish")
-def finish_early(session_id: uuid.UUID, db: DbDep, user: User = Depends(require_user)):
+def finish_early(
+    session_id: uuid.UUID, db: DbDep, user: User = Depends(require_user), _: None = Depends(verify_csrf)
+):
     session = get_session_for_user(db, session_id, user.id)
     if session:
         session.finished_early = True
@@ -121,5 +136,49 @@ async def summary_page(session_id: uuid.UUID, request: Request, db: DbDep, user:
             "t": lambda k: t(locale, k),
             "session": session,
             "summary": session.summary_json if session else {},
+            **template_extras(user),
         },
     )
+
+
+@router.get("/coach/{session_id}/feedback", response_class=HTMLResponse)
+def feedback_page(session_id: uuid.UUID, request: Request, db: DbDep, user: User = Depends(require_user)):
+    session = get_session_for_user(db, session_id, user.id)
+    if not session:
+        raise HTTPException(status_code=404)
+    locale = get_locale(request, user)
+    return templates.TemplateResponse(
+        request,
+        "feedback.html",
+        {
+            "user": user,
+            "locale": locale,
+            "session": session,
+            "t": lambda k: t(locale, k),
+            **template_extras(user),
+        },
+    )
+
+
+@router.post("/coach/{session_id}/feedback")
+def feedback_submit(
+    session_id: uuid.UUID,
+    db: DbDep,
+    user: User = Depends(require_user),
+    rating: int = Form(...),
+    benefit: str = Form(""),
+    _: None = Depends(verify_csrf),
+):
+    session = get_session_for_user(db, session_id, user.id)
+    if not session:
+        raise HTTPException(status_code=404)
+    session.satisfaction_rating = rating
+    session.reported_benefit = benefit[:500]
+    db.commit()
+    track_event(
+        db,
+        "satisfaction_rating",
+        user_id=user.id,
+        properties={"rating": rating, "has_benefit": bool(benefit.strip())},
+    )
+    return RedirectResponse(url="/account", status_code=303)

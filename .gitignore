@@ -44,6 +44,7 @@ temp-*.m4a
 
 # Digital Coach local env
 digital_coach/.env
+digital_coach/.local/
 
 # Screenshot artifacts (test output should go to /tmp or gitignored paths — never commit PNGs)
 *.png

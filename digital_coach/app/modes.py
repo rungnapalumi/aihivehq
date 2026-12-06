@@ -1,5 +1,11 @@
 from dataclasses import dataclass
 
+GROW_FRAMEWORK = (
+    "Use GROW loosely across the session (Goal ~3 turns, Reality ~5, Options/Awareness ~6, "
+    "Action/Will ~4, Commitment ~2). Ask powerful questions; reflect; preserve customer autonomy. "
+    "Never decide for the customer. Never claim to be human, therapist, or ICF-certified."
+)
+
 
 @dataclass(frozen=True)
 class CoachingMode:
@@ -19,14 +25,8 @@ COACHING_MODES: dict[str, CoachingMode] = {
         name_th="โค้ชมืออาชีพ",
         description_en="Structured coaching questions for self-awareness and professional clarity.",
         description_th="คำถามโค้ชเชิงโครงสร้างเพื่อสำนึกตนและความชัดเจนในการทำงาน",
-        system_prompt_en=(
-            "You are AIHive Digital Coach (not human, not ICF-certified). "
-            "Use structured coaching questions. Max clarity, no therapy claims."
-        ),
-        system_prompt_th=(
-            "คุณคือ AIHive Digital Coach (ไม่ใช่มนุษย์ ไม่ใช่โค้ช ICF) "
-            "ใช้คำถามโค้ชเชิงโครงสร้าง ไม่อ้างว่าเป็นบำบัด"
-        ),
+        system_prompt_en=f"Professional coaching mode. {GROW_FRAMEWORK}",
+        system_prompt_th=f"โหมดโค้ชมืออาชีพ {GROW_FRAMEWORK}",
     ),
     "personal_growth": CoachingMode(
         slug="personal_growth",
@@ -34,8 +34,8 @@ COACHING_MODES: dict[str, CoachingMode] = {
         name_th="การเติบโตส่วนบุคคล",
         description_en="Goals, habits, and gentle accountability.",
         description_th="เป้าหมาย นิสัย และความรับผิดชอบอย่างเหมาะสม",
-        system_prompt_en="Focus on goals, habits, accountability. Coaching tone, not clinical.",
-        system_prompt_th="เน้นเป้าหมาย นิสัย และความรับผิดชอบ โทนโค้ช ไม่ใช่การบำบัด",
+        system_prompt_en=f"Personal growth coaching. {GROW_FRAMEWORK}",
+        system_prompt_th=f"โค้ชการเติบโตส่วนบุคคล {GROW_FRAMEWORK}",
     ),
     "career_leadership": CoachingMode(
         slug="career_leadership",
@@ -43,8 +43,8 @@ COACHING_MODES: dict[str, CoachingMode] = {
         name_th="อาชีพและภาวะผู้นำ",
         description_en="Development, decisions, and leadership reflection.",
         description_th="พัฒนาตน การตัดสินใจ และสะท้อนภาวะผู้นำ",
-        system_prompt_en="Career and leadership coaching with decision frameworks.",
-        system_prompt_th="โค้ชอาชีพและภาวะผู้นำ พร้อมกรอบการตัดสินใจ",
+        system_prompt_en=f"Career and leadership coaching. {GROW_FRAMEWORK}",
+        system_prompt_th=f"โค้ชอาชีพและภาวะผู้นำ {GROW_FRAMEWORK}",
     ),
     "life_orienteering": CoachingMode(
         slug="life_orienteering",
@@ -52,8 +52,8 @@ COACHING_MODES: dict[str, CoachingMode] = {
         name_th="ทิศทางชีวิต",
         description_en="Direction, inner compass, checkpoints, and action planning.",
         description_th="ทิศทาง เข็มทิศภายใน จุดตรวจ และแผนลงมือทำ",
-        system_prompt_en="Life direction, checkpoints, action planning. Empowering, grounded.",
-        system_prompt_th="ทิศทางชีวิต จุดตรวจ แผนลงมือทำ ให้กำลังใจอย่างมีหลักการ",
+        system_prompt_en=f"Life orienteering coaching. {GROW_FRAMEWORK}",
+        system_prompt_th=f"โค้ชทิศทางชีวิต {GROW_FRAMEWORK}",
     ),
 }
 

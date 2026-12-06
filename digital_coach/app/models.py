@@ -44,10 +44,20 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     locale: Mapped[str] = mapped_column(String(8), default="en")
     privacy_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ai_disclosure_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    analytics_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     entitlements: Mapped[list["Entitlement"]] = relationship(back_populates="user")
     sessions: Mapped[list["CoachingSession"]] = relationship(back_populates="user")
+
+
+class AuthRateLimit(Base):
+    __tablename__ = "auth_rate_limits"
+
+    key: Mapped[str] = mapped_column(String(400), primary_key=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class MagicLinkToken(Base):
@@ -72,6 +82,7 @@ class PaymentOrder(Base):
     source_type: Mapped[str] = mapped_column(String(32), default="promptpay")
     status: Mapped[PaymentStatus] = mapped_column(Enum(PaymentStatus), default=PaymentStatus.pending)
     omise_charge_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    promptpay_qr_uri: Mapped[str | None] = mapped_column(Text)
     is_test: Mapped[bool] = mapped_column(Boolean, default=True)
     mode_slug: Mapped[str] = mapped_column(String(64))
     utm_channel: Mapped[str | None] = mapped_column(String(64))

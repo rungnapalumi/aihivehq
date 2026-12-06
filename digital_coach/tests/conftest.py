@@ -1,17 +1,21 @@
 import os
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://coach:coach@localhost:5432/digital_coach")
-os.environ.setdefault("SECRET_KEY", "test-secret")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-with-sufficient-length-32bytes")
 os.environ.setdefault("AI_PROVIDER", "mock")
 os.environ.setdefault("PAYMENT_PROVIDER", "omise_mock")
+os.environ.setdefault("EMAIL_SENDER", "file")
 os.environ.setdefault("PUBLIC_BASE_URL", "http://test")
 os.environ.setdefault("ADMIN_EMAILS", "ceo@example.com")
+os.environ.setdefault("APP_ENV", "test")
+os.environ.setdefault("CSRF_PROTECT", "false")
 
 from app.config import get_settings
 from app.database import get_db
@@ -55,6 +59,13 @@ def client(db_session):
     app.dependency_overrides.clear()
 
 
+def grant_consent(user: User, db_session) -> None:
+    now = datetime.now(timezone.utc)
+    user.privacy_consent_at = now
+    user.ai_disclosure_consent_at = now
+    db_session.commit()
+
+
 @pytest.fixture
 def user(db_session):
     u = User(email="user@example.com", locale="en", privacy_consent_at=None)
@@ -64,7 +75,8 @@ def user(db_session):
 
 
 @pytest.fixture
-def auth_client(client, user):
+def auth_client(client, user, db_session):
+    grant_consent(user, db_session)
     client.cookies.set("dc_session", sign_session(str(user.id)))
     return client
 
@@ -74,5 +86,6 @@ def admin_client(client, db_session):
     admin = User(email="ceo@example.com", locale="en")
     db_session.add(admin)
     db_session.commit()
+    grant_consent(admin, db_session)
     client.cookies.set("dc_session", sign_session(str(admin.id)))
     return client

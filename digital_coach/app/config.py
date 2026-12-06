@@ -1,4 +1,5 @@
 from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,16 +11,24 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://coach:coach@localhost:5432/digital_coach"
     public_base_url: str = "http://127.0.0.1:8000"
 
-    email_sender: str = "console"
+    session_max_age_seconds: int = 60 * 60 * 24 * 7
+    cookie_secure: bool = False
+    csrf_protect: bool = True
+
+    email_sender: str = "file"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
     email_from: str = "noreply@example.com"
+    resend_api_key: str = ""
+
+    auth_rate_limit_per_hour: int = 10
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     ai_provider: str = "mock"
+    ai_request_timeout_seconds: float = 30.0
 
     ai_max_input_chars: int = 1200
     ai_max_reply_tokens: int = 450
@@ -32,17 +41,20 @@ class Settings(BaseSettings):
 
     product_price_thb: int = 29
     product_messages: int = 20
+    product_price_satang: int = 2900
 
     omise_public_key: str = ""
     omise_secret_key: str = ""
     omise_api_version: str = "2019-05-29"
     payment_provider: str = "omise_mock"
+    allow_dev_payment_simulation: bool = True
 
     ga4_measurement_id: str = ""
     gsc_verification: str = ""
     analytics_enabled: bool = False
 
     conversation_retention_days: int = 90
+    message_encryption_key: str = ""
 
     admin_emails: str = "ceo@example.com"
 
@@ -51,8 +63,14 @@ class Settings(BaseSettings):
 
     annual_revenue_ceiling_thb: float = 24000.0
 
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
     def admin_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+
+    def show_mock_banner(self) -> bool:
+        return self.ai_provider == "mock" or self.payment_provider == "omise_mock"
 
 
 @lru_cache

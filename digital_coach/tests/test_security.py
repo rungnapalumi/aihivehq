@@ -18,6 +18,19 @@ def test_users_cannot_access_other_sessions(auth_client, db_session, user):
     assert resp.status_code == 404
 
 
+def test_start_coaching_get_not_405(auth_client, db_session, user):
+    from tests.conftest import grant_consent
+    from app.services.payments import create_checkout_order
+    from sqlalchemy import select
+    from app.models import Entitlement
+
+    grant_consent(user, db_session)
+    order = create_checkout_order(db_session, user, "professional", source_type="card", token="tok")
+    ent = db_session.scalar(select(Entitlement).where(Entitlement.payment_order_id == order.id))
+    resp = auth_client.get(f"/sessions/start/{ent.id}", follow_redirects=False)
+    assert resp.status_code == 303
+
+
 def test_magic_link_roundtrip(db_session):
     issue_magic_link(db_session, "magic@example.com")
     # In tests the raw token is not returned; verify path covered via helper

@@ -14,6 +14,7 @@ class AIResult:
     prompt_tokens: int
     completion_tokens: int
     estimated_cost_usd: float
+    is_mock: bool = False
 
 
 class AIProviderError(Exception):
@@ -58,6 +59,7 @@ class MockAIProvider(AIProvider):
             prompt_tokens=pt,
             completion_tokens=ct,
             estimated_cost_usd=estimate_cost_usd(pt, ct),
+            is_mock=True,
         )
 
     async def coaching_summary(
@@ -74,6 +76,7 @@ class MockAIProvider(AIProvider):
             prompt_tokens=pt,
             completion_tokens=ct,
             estimated_cost_usd=estimate_cost_usd(pt, ct),
+            is_mock=True,
         )
 
 
@@ -129,6 +132,10 @@ class OpenAIProvider(AIProvider):
 
 
 def get_ai_provider() -> AIProvider:
+    if settings.is_production():
+        if settings.ai_provider != "openai" or not settings.openai_api_key:
+            raise RuntimeError("production requires OpenAI provider")
+        return OpenAIProvider()
     if settings.ai_provider == "openai" and settings.openai_api_key:
         return OpenAIProvider()
     return MockAIProvider()
