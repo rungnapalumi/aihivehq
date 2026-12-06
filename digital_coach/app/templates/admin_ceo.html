@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8" /><title>CEO Dashboard</title><link rel="stylesheet" href="/static/css/theme.css" /></head>
+<body>
+<main class="container">
+  <h1>CEO Dashboard (private)</h1>
+  <div class="grid grid-2">
+    <div class="card"><h2>Revenue (live)</h2><p>THB {{ '%.2f'|format(revenue_thb) }}</p></div>
+    <div class="card"><h2>Revenue (test)</h2><p>THB {{ '%.2f'|format(test_revenue_thb) }}</p></div>
+    <div class="card"><h2>AI cost</h2><p>USD {{ '%.4f'|format(ai_cost_usd) }}</p></div>
+    <div class="card"><h2>Contribution margin (est.)</h2><p>THB {{ '%.2f'|format(margin_thb) }}</p></div>
+  </div>
+  <div class="card">
+    <p>Sessions: {{ sessions }} · Checkout conversion: {{ '%.1f'|format(conversion * 100) }}%</p>
+    <p>Payments succeeded/failed: {{ succeeded_payments }}/{{ failed_payments }}</p>
+    <p>Budget ceiling THB {{ budget_ceiling_thb }}</p>
+    <h3>Mode popularity</h3>
+    <ul>{% for mode, count in mode_counts %}<li>{{ mode }}: {{ count }}</li>{% endfor %}</ul>
+  </div>
+</main>
+</body></html>

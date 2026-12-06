@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Account & privacy</h1>
+  {% if user %}
+  <p>Signed in as {{ user.email }}</p>
+  <form method="post" action="/account/export"><button class="btn btn-secondary" type="submit">{{ t('export_data') }}</button></form>
+  <form method="post" action="/account/delete" style="margin-top:1rem;"><button class="btn" type="submit">{{ t('delete_data') }}</button></form>
+  {% else %}
+  <a href="/sign-in">{{ t('sign_in') }}</a>
+  {% endif %}
+</section>
+{% endblock %}

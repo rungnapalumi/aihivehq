@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Payment pending</h1>
+  <p>Complete PromptPay authorization in Omise sandbox, then refresh.</p>
+  <form method="get" action="/payments/return/{{ order.id }}"><button class="btn" type="submit">I've paid — verify</button></form>
+</section>
+{% endblock %}

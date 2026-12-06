@@ -42,6 +42,9 @@ temp-*.m4a
 # SQLite databases
 *.db
 
+# Digital Coach local env
+digital_coach/.env
+
 # Screenshot artifacts (test output should go to /tmp or gitignored paths — never commit PNGs)
 *.png
 aihive_coach/screenshots/

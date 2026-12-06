@@ -30,7 +30,39 @@ jobs:
           OPENAI_API_KEY: ""
         run: |
           unset OPENAI_API_KEY
-          PYTHONPATH=. python -m pytest -q -m "not e2e"
+          PYTHONPATH=. python -m pytest -q -m "not e2e" --ignore=digital_coach/tests
+
+  digital_coach:
+    name: Digital Coach (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: coach
+          POSTGRES_PASSWORD: coach
+          POSTGRES_DB: digital_coach
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U coach -d digital_coach"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Run digital_coach tests (skip Playwright E2E)
+        env:
+          DATABASE_URL: postgresql+psycopg://coach:coach@localhost:5432/digital_coach
+        run: |
+          cd digital_coach
+          PYTHONPATH=. python -m pytest -q tests -m "not e2e"
 
   # E2E (Playwright + Streamlit) is skipped in CI: it needs a browser install,
   # starts local Streamlit servers, and takes several minutes. Run locally with:

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>{{ t('checkout') }}</h1>
+  <p class="price">THB {{ price_thb }}</p>
+  <form method="post" action="/payments/checkout/{{ mode_slug }}">
+    <label>Payment method
+      <select name="source_type">
+        <option value="promptpay">PromptPay (sandbox)</option>
+        <option value="card">Card (Omise.js token in prod)</option>
+      </select>
+    </label>
+    <input type="hidden" name="utm_channel" value="organic_search" />
+    <button class="btn" type="submit">Pay THB {{ price_thb }}</button>
+  </form>
+</section>
+{% endblock %}

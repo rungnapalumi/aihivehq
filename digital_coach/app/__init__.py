@@ -1,0 +1,1 @@
+"""AIHive Digital Coach — Mission 001 Stage 2 FastAPI application."""

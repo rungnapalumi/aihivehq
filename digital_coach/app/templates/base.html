@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}AIHive Digital Coach{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/theme.css" />
+  {{ ga4|safe }}
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" class="brand">AIHive Digital Coach</a>
+    <nav>
+      <a href="/?lang=en">EN</a>
+      <a href="/?lang=th">TH</a>
+      <a href="/account">Account</a>
+    </nav>
+  </header>
+  <main class="container">
+    <p class="disclosure">{{ t('ai_disclosure') }}</p>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

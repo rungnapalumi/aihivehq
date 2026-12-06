@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Privacy consent (DRAFT)</h1>
+  <p>{{ t('privacy_consent') }} See docs/legal for full draft notice.</p>
+  <form method="post" action="/consent"><button class="btn" type="submit">I agree</button></form>
+</section>
+{% endblock %}

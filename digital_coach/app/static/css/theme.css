@@ -1,0 +1,70 @@
+:root {
+  --navy: #0b1f33;
+  --navy-soft: #132a42;
+  --cyan: #2ec4d6;
+  --gold: #d4a853;
+  --text: #edf4fa;
+  --muted: #9fb3c8;
+  --danger: #f07178;
+  --radius: 12px;
+  --space: 1rem;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: linear-gradient(180deg, var(--navy) 0%, #071522 100%);
+  color: var(--text);
+  line-height: 1.5;
+}
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--space) calc(var(--space) * 1.5);
+  background: var(--navy-soft);
+  border-bottom: 1px solid rgba(46, 196, 214, 0.25);
+}
+.brand { color: var(--cyan); text-decoration: none; font-weight: 700; }
+.topbar a { color: var(--text); margin-left: 0.75rem; }
+.container { max-width: 720px; margin: 0 auto; padding: calc(var(--space) * 1.5); }
+.disclosure { color: var(--muted); font-size: 0.9rem; }
+.card {
+  background: rgba(19, 42, 66, 0.85);
+  border: 1px solid rgba(46, 196, 214, 0.2);
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 1.25);
+  margin: var(--space) 0;
+}
+.price { color: var(--gold); font-size: 1.35rem; font-weight: 700; }
+.btn {
+  display: inline-block;
+  background: var(--cyan);
+  color: #042028;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: none;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-secondary { background: transparent; color: var(--cyan); border: 1px solid var(--cyan); }
+.grid { display: grid; gap: var(--space); }
+@media (min-width: 768px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+.notice { border-left: 4px solid var(--gold); padding-left: 0.75rem; color: var(--gold); }
+input, textarea, select {
+  width: 100%;
+  padding: 0.65rem;
+  margin: 0.35rem 0 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(159, 179, 200, 0.4);
+  background: #0a1724;
+  color: var(--text);
+}
+.message { padding: 0.75rem; border-radius: 8px; margin: 0.5rem 0; background: #102033; }
+.message.assistant { border-left: 3px solid var(--cyan); }
+.message.user { border-left: 3px solid var(--gold); }
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+th, td { border-bottom: 1px solid rgba(159,179,200,0.25); padding: 0.5rem; text-align: left; }
