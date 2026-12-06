@@ -1,6 +1,9 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+
+from app.logging_filters import RedactAuthTokenFilter
 from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db
@@ -11,6 +14,7 @@ from app.startup_checks import ConfigurationError, validate_settings
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    logging.getLogger("uvicorn.access").addFilter(RedactAuthTokenFilter())
     validate_settings()
     init_db()
     yield
@@ -30,11 +34,4 @@ app.include_router(admin.router)
 
 @app.get("/health")
 def health():
-    from app.config import settings
-
-    return {
-        "status": "ok",
-        "env": settings.app_env,
-        "mock_payments": settings.payment_provider == "omise_mock",
-        "mock_ai": settings.ai_provider == "mock",
-    }
+    return {"status": "ok"}

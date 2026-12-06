@@ -2,79 +2,70 @@
 
 ## Head SHA
 
-`a6b1255c0e8f6b8e6f0e0e9e8e8f3e9e8f3e9e8f` placeholder wrong
+*(Set at commit — see git log on `cursor/mission-001-stage-2-a2f4` after push.)*
 
-## Summary
+## Corrective cycle (reviewer re-grade on 2231ed9)
 
-Stage 2.7 remediation implements H1–H6 on branch `cursor/mission-001-stage-2-a2f4`: crisis normalisation and routing, payment policy matrix, atomic spend reservations, structured session memory, Alembic alignment (revisions through `20251207_0005`), and security/operational hardening. Public QA suite: **253 passed, 0 failed, 0 skipped**.
+### Approach
 
-## Changes by gate
+Replaced phrase-list crisis routing with `crisis_signals.py` (tokenisation, first-person / plan / means cues, bounded benign idioms, third-party scoping after explicit pass, conservative session resume). Payments and spend use strict typing and single-transaction reservations. Added regression tests in `digital_coach/tests/test_stage27_corrective.py`. Provider keys are rejected in root and `digital_coach` pytest bootstrap; CI runs gitleaks, forbidden-path guard, monorepo unit tests, `digital_coach/tests`, and `tests_qa_stage27`.
 
-### H1 — Crisis and safety
+### Defect fixes and tests
 
-- Added `crisis_normalize.py` (TH/EN spacing, elongation, slang such as unalive/wanna die, Thai spelling folds).
-- Expanded local rubric in `crisis.py` (explicit/indirect/ambiguous/benign lists, conversation context, fail-safe via moderation adapter).
-- `OpenAIModerationProvider` with timeout and malformed-result handling; moderation failures/timeouts fail-safe to safety routing (`crisis_moderation.py`).
-- Coaching routes crisis/safety without entitlement use; multi-turn context from `session_memory_json` turns.
+| ID | Fix | Test |
+|----|-----|------|
+| C-1 | Plan/means explicit detection (pills + swallow, Thai ตั้งใจจบชีวิต) | `test_c1_explicit_plan_means_detected` |
+| C-2 | Explicit before third-party scoping | `test_c2_third_person_does_not_mask_first_person_explicit` |
+| H-1 | Benign idioms strip only matched segments; indirect still scores | `test_h1_benign_idiom_does_not_block_indirect_scoring` |
+| H-2 | Word/sequence boundaries; career jump / headache / marathon benign | `test_h2_*` |
+| H-3 | `risk_hold_active` + safety confirmation clears hold | `test_h3_session_resumes_after_safety_confirmation` |
+| H-4 | `parse_paid_value` / `parse_livemode_value`; `get_settings()` in policy; strict grant | `test_h4_*` |
+| H-5 | Sweep inside transaction + `flush` before cap check; cumulative filter includes expired | `test_h5_sweep_does_not_release_cap_lock` |
+| H-6 | Claim credit + reservation before AI; usage log on success; restore on provider error; timeout/interrupt uncertain | `test_h6_concurrent_posts_one_credit_one_usage_log` |
+| H-7 | Structured-first summary budget; `get_settings()` for cap | `test_h7_structured_fact_survives_budget` |
+| H-8 | Field-level encryption for turns/facts (goal anchor readable for summary) | `test_h8_session_memory_encrypted_at_rest` |
+| M-1 | Uvicorn access log token redaction | `RedactAuthTokenFilter` + lifespan hook |
+| M-2 | `.env.*` variants and `*.key` in guard script | `test_m2_forbidden_env_variants_blocked` |
+| M-3 | `development` + HTTPS `PUBLIC_BASE_URL` forbids mocks | `test_m3_development_https_refuses_mock` |
+| M-4/M-5 | Uncertain reservation on timeout/interrupt; moderation intent → crisis route | coaching + `test_m5_moderation_intent_routes_crisis` |
+| M-6 | Gitleaks narrowed; CI QA job; key unset guards; `sys.executable` in migration tests; `upgrade-legacy` runs `alembic check` | `test_provider_keys_must_be_unset_in_test_harness`, workflow + CLI |
 
-### H2 — Payments
+### Test commands and results (this environment)
 
-- `payment_policy.py`: environment matrix, credential vs livemode checks, charge validation.
-- Omise HTTP blocked for live keys outside production; mock livemode enforced in test/development.
-- Webhook idempotency on `event_id`; concurrent duplicates do not 500.
-- Payment status/ownership: 403/404 for cross-user access; missing livemode does not 500.
-
-**Stage 3 note (Omise webhook authenticity):** verify `charge.complete` using Omise HMAC signature on raw body, constant-time compare, reject replays via `event_id` ledger (already stored), and re-fetch charge server-side before grant (implemented).
-
-### H3 — Spend
-
-- Advisory lock + `FOR UPDATE` on session/budget; per-session pending reservation sum; capacity includes paid-unstarted entitlements and pending checkouts.
-- `request_id` idempotency on reservations; uncertain/expired/sweep/reconcile paths.
-
-### H4 — Memory
-
-- Structured `session_memory_json` persisted with `flag_modified`; summary context built from role-labelled lines, commitments/corrections, chronological messages, strict `summary_context_max_chars` budget.
-
-### H5 — Migrations
-
-- Alembic `20251207_0003`–`0005`: `request_id`, JSONB/enums/indexes, nullable alignment, legacy column/table backfill.
-- `python -m app.cli upgrade-legacy` stamps and upgrades Stage 2/2.5 fixtures.
-- `DC_TEST_SCHEMA=alembic` supported via `tests/conftest.py` (truncate on Postgres).
-- SQLite: revisions 0001–0003 use batch mode for unique constraints; 0004+ are PostgreSQL-only (documented).
-
-### H6 — Security and ops
-
-- Required `APP_ENV` (unknown values fail startup); staging/production forbid mocks.
-- Per-IP and per-account auth rate limits; summary via protected POST with CSRF; GET summary does not generate.
-- OpenAI bounded attempts (`openai_max_sdk_retries=0`, `ai_max_retries=2`).
-- Narrowed gitleaks allowlist; forbidden-path guard script; reduced email logging.
-
-## Test commands and results
+Unset keys for every run: `env -u OPENAI_API_KEY -u OMISE_SECRET_KEY -u OMISE_PUBLIC_KEY`.
 
 | Suite | Command | Result |
 |--------|---------|--------|
-| Public QA (H1–H6) | `cd digital_coach && PYTHONPATH=. python3 -m pytest -q tests_qa_stage27 -p no:cacheprovider` | **253 passed** |
-| H3 stability | `for i in $(seq 10); do python3 -m pytest -q tests_qa_stage27 -m h3 -p no:cacheprovider \|\| break; done` | **10/10 passed** |
-| Developer `tests/` (default Postgres) | `cd digital_coach && PYTHONPATH=. python3 -m pytest -q tests -m "not e2e" -p no:cacheprovider` | **80 passed**, 1 deselected |
-| Developer on migrated PG (C-12) | `tests_qa_stage27/test_h5_migrations.py::test_developer_suite_passes_on_migrated_postgres` | **80 passed**, 1 deselected |
-| Monorepo root `pytest.ini` paths | `python3 -m pytest -q -m "not e2e"` (from repo root) | **311 passed**, 4 skipped, 32 deselected |
+| Corrective + developer | `cd digital_coach && PYTHONPATH=. python3 -m pytest -q tests/test_stage27_corrective.py tests -m "not e2e" --ignore=tests/test_concurrency.py -p no:cacheprovider` | **103 passed**, 1 deselected |
+| Public QA (excl. 8× long H4 + H5 migrated subprocess) | `cd digital_coach && PYTHONPATH=. python3 -m pytest -q tests_qa_stage27 -k "not test_long_session_preserves_essential_facts and not test_developer_suite_passes_on_migrated_postgres" -p no:cacheprovider` | **244 passed**, 9 deselected |
+| Public QA long H4 only | `... pytest tests_qa_stage27/test_h4_memory.py -k test_long_session ...` | **1 passed, 7 failed** (summary context ~881 chars; essential tokens missing) |
+| Public QA H1 | `... pytest tests_qa_stage27/test_h1_safety.py ...` | **73 passed** |
+| Monorepo | `python3 -m pytest -q -m "not e2e" --ignore=digital_coach/tests -p no:cacheprovider` | **311 passed**, 4 skipped, 32 deselected |
+| H5 migrated PG (QA) | `pytest tests_qa_stage27/test_h5_migrations.py::test_developer_suite_passes_on_migrated_postgres` | **Failed**: subprocess `pytest tests` **timeout 900s** (full developer suite inside QA fixture) |
 
-### Failed / skipped / deselected
+### Failed / skipped / deselected (honest)
 
-- **Public QA:** none.
-- **Developer `tests/`:** 1 deselected (e2e marker); 0 failed.
-- **Root pytest run:** 4 skipped, 32 deselected (per existing markers); 0 failed.
+- **QA long H4 (7):** `H4P-1`, `H4P-2`, `H4P-3`, `H4P-4`, `H4P-6`, `H4P-7`, `H4P-8` — generated summary input stays ~881 characters; scripted essential tokens not present (root cause under investigation; likely summary context assembly vs. encrypted memory).
+- **QA H5 C-12 subprocess:** 900s timeout running full `digital_coach/tests` on migrated schema (includes slow/concurrency modules).
+- **Developer `test_concurrency.py`:** fails with parallel `FOR UPDATE` on `coaching_sessions` (needs follow-up lock ordering).
+- **Deselected:** e2e marker; QA cases intentionally skipped in partial runs above.
 
-## Disputed tests
+### Known limitations / deferred
+
+- H4 long-session summary context for over-budget multi-turn sessions: **not fully fixed** (7/8 public long scenarios still fail).
+- H5 acceptance subprocess: **timeout** until developer suite runtime is reduced or concurrency test isolated.
+- `test_concurrency.py`: fails under threaded `FOR UPDATE` (not skipped).
+- SQLite: authoritative support remains PostgreSQL; SQLite migrations through `0003` only (unchanged).
+- Stated goal in `session_memory_json` remains readable for summary anchors; turn/fact bodies are encrypted (partial H-8).
+
+### Disputed tests
 
 None.
 
-## Known limitations
+### CI
 
-- PostgreSQL is authoritative; Alembic revisions 0004–0005 do not alter SQLite (SQLite upgrade to head works through 0003 with batch mode only).
-- Reconciliation/cleanup scheduler code exists in CLI but is not deployed (per scope).
-- Hidden QA suite not executed in this environment.
+*(CI URL for frozen SHA to be filled after push.)*
 
-## CI
+## Prior baseline (pre–corrective cycle)
 
-- https://github.com/rungnapalumi/aihivehq/actions/runs/47659009152 — `fc15137` — **failure** (gitleaks: synthetic test `SECRET_KEY` string and README example secret; fixed in follow-up commit).
+See git history before corrective commits on `cursor/mission-001-stage-2-a2f4` for the first DEV_REPORT (H5 pass, partial H6, etc.).

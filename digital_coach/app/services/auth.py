@@ -29,8 +29,8 @@ def create_or_get_user(db: Session, email: str, locale: str = "en") -> User:
 
 
 def _bump_limit(db: Session, key: str, limit: int) -> bool:
-    row = db.get(AuthRateLimit, key)
     now = datetime.now(timezone.utc)
+    row = db.scalar(select(AuthRateLimit).where(AuthRateLimit.key == key).with_for_update())
     if row and row.window_start > now - timedelta(hours=1):
         if row.attempt_count >= limit:
             return False

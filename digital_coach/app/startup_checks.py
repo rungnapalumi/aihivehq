@@ -40,3 +40,7 @@ def validate_settings() -> None:
 
     if settings.app_env not in DEV_APP_ENVS and settings.allow_dev_payment_simulation:
         raise ConfigurationError("payment simulation only allowed in dev/test envs")
+
+    if settings.app_env == "development" and settings.public_base_url.strip().lower().startswith("https://"):
+        if settings.payment_provider == "omise_mock" or settings.allow_dev_payment_simulation:
+            raise ConfigurationError("development with public HTTPS URL forbids mock payments and simulation")

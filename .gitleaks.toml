@@ -7,10 +7,7 @@ useDefault = true
 description = "narrow exemptions only"
 paths = [
   '''(?i)\.gitleaks\.toml$''',
-  '''(?i)docs/stage2.*_report\.md$''',
-  '''(?i)docs/stage25_report\.md$''',
-  '''(?i)docs/stage26_report\.md$''',
-  '''(?i)tests_qa_stage27/qa_support\.py$''',
+  '''(?i)docs/stage27/DEV_REPORT\.md$''',
 ]
 regexes = [
   '''skey_test_QAFAKE''',

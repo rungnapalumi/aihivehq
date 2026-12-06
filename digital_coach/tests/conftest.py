@@ -17,6 +17,11 @@ os.environ.setdefault("ADMIN_EMAILS", "ceo@example.com")
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("CSRF_PROTECT", "false")
 os.environ.setdefault("USE_CREATE_ALL_BOOTSTRAP", "true")
+os.environ.setdefault("MESSAGE_ENCRYPTION_KEY", "qa-stage27-memory-enc-key-32bytes-min!!")
+os.environ["OPENAI_API_KEY"] = ""
+os.environ["OMISE_SECRET_KEY"] = ""
+
+_BLOCKED_PROVIDER_KEYS = ("OPENAI_API_KEY", "OMISE_SECRET_KEY", "OMISE_PUBLIC_KEY")
 
 from app.config import get_settings
 from app.database import get_db
@@ -32,6 +37,14 @@ get_settings.cache_clear()
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "no_db_reset: skip autouse database reset for migration tests")
+    for key in _BLOCKED_PROVIDER_KEYS:
+        if os.environ.get(key, "").strip():
+            raise pytest.UsageError(
+                f"{key} must be unset for digital_coach tests (use demo/mock providers). "
+                f"Run: env -u {key} ... pytest"
+            )
+    if os.environ.get("DC_TEST_SCHEMA") == "alembic":
+        os.environ["USE_CREATE_ALL_BOOTSTRAP"] = "false"
 
 engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
 TestingSessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)

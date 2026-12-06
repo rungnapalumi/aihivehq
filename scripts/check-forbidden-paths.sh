@@ -22,10 +22,11 @@ while IFS= read -r -d '' file; do
     *.db|*.sqlite|*.sqlite3) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
   esac
   case "$base" in
-    .env|.env.local|.env.production) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+    .env|.env.local|.env.production|.env.staging|.env.development|.env.test|.env.prod)
+      echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
     credentials.json|secrets.json) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
     id_rsa|id_ed25519) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
-    *.pem|*.p12|*.pfx) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
+    *.pem|*.p12|*.pfx|*.key) echo "FORBIDDEN: $rel"; violations=$((violations + 1));;
   esac
 done < <(git ls-files -z)
 

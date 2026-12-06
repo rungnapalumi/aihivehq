@@ -59,7 +59,14 @@ def upgrade_legacy() -> int:
             print((r.stdout + r.stderr)[-3000:], file=sys.stderr)
             return r.returncode
 
-    return _alembic_upgrade_head(settings.database_url)
+    code = _alembic_upgrade_head(settings.database_url)
+    if code != 0:
+        return code
+    chk = _alembic_cmd(["check"], settings.database_url)
+    if chk.returncode != 0:
+        print((chk.stdout + chk.stderr)[-3000:], file=sys.stderr)
+        return chk.returncode
+    return 0
 
 
 def main() -> None:

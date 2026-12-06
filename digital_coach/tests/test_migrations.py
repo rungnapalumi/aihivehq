@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -12,7 +13,7 @@ DC_ROOT = Path(__file__).resolve().parents[1]
 def _run_alembic(database_url: str, *args: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "DATABASE_URL": database_url, "APP_ENV": "test"}
     return subprocess.run(
-        ["python3", "-m", "alembic", *args],
+        [sys.executable, "-m", "alembic", *args],
         cwd=DC_ROOT,
         env=env,
         capture_output=True,

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import get_settings
 from app.models import (
     AIUsageLog,
     CoachingSession,
@@ -30,11 +30,21 @@ def _utcnow() -> datetime:
 
 def _active_reservation_filter():
     return SpendReservation.status.in_(
-        [SpendReservationStatus.pending, SpendReservationStatus.expired, SpendReservationStatus.uncertain]
+        [SpendReservationStatus.pending, SpendReservationStatus.uncertain]
     )
 
 
-def sweep_expired_reservations(db: Session) -> int:
+def _cumulative_reservation_filter():
+    return SpendReservation.status.in_(
+        [
+            SpendReservationStatus.pending,
+            SpendReservationStatus.uncertain,
+            SpendReservationStatus.expired,
+        ]
+    )
+
+
+def _sweep_expired_pending(db: Session) -> int:
     now = _utcnow()
     rows = db.scalars(
         select(SpendReservation).where(
@@ -44,9 +54,14 @@ def sweep_expired_reservations(db: Session) -> int:
     ).all()
     for row in rows:
         row.status = SpendReservationStatus.expired
-    if rows:
-        db.commit()
     return len(rows)
+
+
+def sweep_expired_reservations(db: Session) -> int:
+    count = _sweep_expired_pending(db)
+    if count:
+        db.commit()
+    return count
 
 
 def list_unreconciled_reservations(db: Session) -> list[SpendReservation]:
@@ -84,9 +99,17 @@ def reconcile_reservation(db: Session, reservation_id: uuid.UUID, actual_usd: fl
 
 def _sum_reserved(db: Session) -> float:
     return (
-        db.scalar(select(func.coalesce(func.sum(SpendReservation.reserved_usd), 0.0)).where(_active_reservation_filter()))
+        db.scalar(
+            select(func.coalesce(func.sum(SpendReservation.reserved_usd), 0.0)).where(
+                _cumulative_reservation_filter()
+            )
+        )
         or 0.0
     )
+
+
+def _settings():
+    return get_settings()
 
 
 def _pending_completion_reserve(db: Session) -> float:
@@ -99,7 +122,7 @@ def _pending_completion_reserve(db: Session) -> float:
             """
         )
     ).scalar()
-    return float(rows or 0) * settings.ai_session_spend_limit_usd
+    return float(rows or 0) * _settings().ai_session_spend_limit_usd
 
 
 def _session_reserved(db: Session, session_id: uuid.UUID) -> float:
@@ -122,7 +145,8 @@ def _check_caps(db: Session, session_id: uuid.UUID, additional_usd: float) -> No
         raise SpendLimitExceeded("session_missing")
     reserved = _sum_reserved(db)
     session_pending = _session_reserved(db, session_id)
-    if session.session_spend_usd + session_pending + additional_usd > settings.ai_session_spend_limit_usd:
+    lim = _settings().ai_session_spend_limit_usd
+    if session.session_spend_usd + session_pending + additional_usd > lim:
         raise SpendLimitExceeded("session_limit")
     day_start = _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     month_start = _utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -136,16 +160,22 @@ def _check_caps(db: Session, session_id: uuid.UUID, additional_usd: float) -> No
     ) or 0.0
     budget = db.get(SpendBudget, 1)
     cumulative = budget.cumulative_spend_usd if budget else 0.0
-    if daily + reserved + additional_usd > settings.ai_daily_spend_limit_usd:
+    cfg = _settings()
+    if daily + reserved + additional_usd > cfg.ai_daily_spend_limit_usd:
         raise SpendLimitExceeded("daily_limit")
-    if monthly + reserved + additional_usd > settings.ai_monthly_spend_limit_usd:
+    if monthly + reserved + additional_usd > cfg.ai_monthly_spend_limit_usd:
         raise SpendLimitExceeded("monthly_limit")
-    if cumulative + reserved + additional_usd > settings.ai_cumulative_cap_usd:
+    if cumulative + reserved + additional_usd > cfg.ai_cumulative_cap_usd:
         raise SpendLimitExceeded("cumulative_cap")
 
 
 def create_spend_reservation(
-    db: Session, session_id: uuid.UUID, reserved_usd: float, request_id: str | None = None
+    db: Session,
+    session_id: uuid.UUID,
+    reserved_usd: float,
+    request_id: str | None = None,
+    *,
+    commit: bool = True,
 ) -> uuid.UUID:
     if request_id:
         existing = db.scalar(select(SpendReservation).where(SpendReservation.request_id == request_id))
@@ -156,17 +186,20 @@ def create_spend_reservation(
         existing = db.scalar(select(SpendReservation).where(SpendReservation.request_id == request_id))
         if existing:
             return existing.id
-    sweep_expired_reservations(db)
+    _sweep_expired_pending(db)
+    db.flush()
     _check_caps(db, session_id, reserved_usd)
     row = SpendReservation(
         session_id=session_id,
         request_id=request_id,
         reserved_usd=reserved_usd,
         status=SpendReservationStatus.pending,
-        expires_at=_utcnow() + timedelta(seconds=settings.spend_reservation_ttl_seconds),
+        expires_at=_utcnow() + timedelta(seconds=_settings().spend_reservation_ttl_seconds),
     )
     db.add(row)
-    db.commit()
+    db.flush()
+    if commit:
+        db.commit()
     return row.id
 
 
@@ -199,7 +232,7 @@ def _pending_checkout_reserve(db: Session) -> float:
             """
         )
     )
-    return float(unpaid or 0) * settings.ai_session_spend_limit_usd
+    return float(unpaid or 0) * _settings().ai_session_spend_limit_usd
 
 
 def can_accept_new_purchase(db: Session) -> bool:
@@ -213,11 +246,12 @@ def can_accept_new_purchase(db: Session) -> bool:
     open_sessions = db.scalar(
         select(func.count()).select_from(CoachingSession).where(CoachingSession.summary_json.is_(None))
     ) or 0
+    cfg = _settings()
     reserve = (
-        open_sessions * settings.ai_session_spend_limit_usd
+        open_sessions * cfg.ai_session_spend_limit_usd
         + reserved
         + completion
         + pending_orders
-        + settings.ai_session_spend_limit_usd
+        + cfg.ai_session_spend_limit_usd
     )
-    return budget.cumulative_spend_usd + reserve <= settings.ai_cumulative_cap_usd
+    return budget.cumulative_spend_usd + reserve <= cfg.ai_cumulative_cap_usd

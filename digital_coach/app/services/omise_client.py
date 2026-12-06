@@ -5,7 +5,12 @@ from urllib.parse import quote
 import httpx
 
 from app.config import settings
-from app.services.payment_policy import credential_allowed_for_env, omise_key_kind
+from app.services.payment_policy import (
+    credential_allowed_for_env,
+    omise_key_kind,
+    parse_livemode_value,
+    parse_paid_value,
+)
 from app.services.payment_provider import ChargeRequest, ChargeResult, PaymentProvider
 
 
@@ -87,6 +92,7 @@ class OmiseMockProvider(PaymentProvider):
                 amount_satang=order.amount_satang,
                 currency=order.currency,
                 metadata_order_id=order.external_order_id,
+                source_type=prev.source_type or "promptpay",
             )
 
 
@@ -134,24 +140,25 @@ class OmiseLiveProvider(PaymentProvider):
         return self._map(data)
 
     def _map(self, data: dict) -> ChargeResult:
-        paid = data.get("paid") is True or data.get("status") == "successful"
+        status = str(data.get("status") or "pending")
+        paid = parse_paid_value(data.get("paid"), status)
         source = data.get("source") or {}
         qr = (source.get("scannable_code") or {}).get("image", {}).get("download_uri")
         md = data.get("metadata") or {}
-        is_test = None
-        if "livemode" in data:
-            is_test = not bool(data.get("livemode"))
-        src_type = (source.get("type") or "promptpay") if source else "promptpay"
+        is_test = parse_livemode_value(data.get("livemode"))
+        src_type = source.get("type") if source else None
+        currency_raw = data.get("currency")
+        currency = currency_raw.upper() if isinstance(currency_raw, str) and currency_raw else None
         return ChargeResult(
             charge_id=data["id"],
-            status=data.get("status", "pending"),
+            status=status,
             authorize_uri=data.get("authorize_uri"),
             qr_image_uri=qr,
             paid=paid,
             failure_code=data.get("failure_code"),
             is_test=is_test,
             amount_satang=data.get("amount"),
-            currency=(data.get("currency") or "thb").upper(),
+            currency=currency,
             metadata_order_id=md.get("order_id"),
             source_type=src_type,
         )
