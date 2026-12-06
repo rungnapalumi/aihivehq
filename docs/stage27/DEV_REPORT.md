@@ -2,7 +2,7 @@
 
 ## Head SHA
 
-*(Set at commit — see git log on `cursor/mission-001-stage-2-a2f4` after push.)*
+`c140e82eaa7ae3e10a912a39de0693a7fc2855e1`
 
 ## Corrective cycle (reviewer re-grade on 2231ed9)
 
