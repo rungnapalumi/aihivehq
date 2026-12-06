@@ -5,15 +5,14 @@ from sqlalchemy.orm import selectinload
 
 from app.models import CoachingSession, Entitlement, User
 from app.services.coaching import build_conversation_history, process_user_message, start_session
-from app.services.payments import create_checkout_order
+from tests.conftest import paid_entitlement_for
 
 
 def test_history_includes_user_and_assistant_roles(db_session):
     user = User(email="hist@example.com", locale="en")
     db_session.add(user)
     db_session.commit()
-    order = create_checkout_order(db_session, user, "professional", source_type="card", token="tok")
-    ent = db_session.scalar(select(Entitlement).where(Entitlement.payment_order_id == order.id))
+    ent = paid_entitlement_for(db_session, user)
     session = start_session(db_session, user, ent)
 
     async def run():

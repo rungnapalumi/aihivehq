@@ -136,7 +136,7 @@ class OmiseLiveProvider(PaymentProvider):
 
 
 def get_payment_provider() -> PaymentProvider:
-    if settings.is_production():
+    if settings.is_secure_env():
         if settings.payment_provider != "omise" or not settings.omise_secret_key:
             raise RuntimeError("production requires live Omise configuration")
         return OmiseLiveProvider()

@@ -1,4 +1,3 @@
-import base64
 import secrets
 import uuid
 
@@ -7,8 +6,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.modes import mode_slugs
 from app.models import Entitlement, PaymentOrder, PaymentStatus, PaymentWebhookEvent
-from app.services.omise_client import get_payment_provider
+from app.services.omise_client import OmiseMockProvider, get_payment_provider
 from app.services.payment_provider import ChargeRequest, ChargeResult
 from app.services.spend_control import can_accept_new_purchase
 
@@ -21,15 +21,22 @@ def _external_order_id() -> str:
     return f"aihive_{secrets.token_hex(12)}"
 
 
+def _validate_mode(mode_slug: str) -> None:
+    if mode_slug not in mode_slugs():
+        raise PaymentError("invalid_mode")
+
+
 def _validate_charge_for_order(charge: ChargeResult, order: PaymentOrder) -> None:
-    if charge.amount_satang is not None and charge.amount_satang != order.amount_satang:
+    if charge.amount_satang != settings.product_price_satang:
         raise PaymentError("amount_mismatch")
-    if charge.currency and charge.currency.upper() != order.currency.upper():
+    if (charge.currency or "THB").upper() != "THB":
         raise PaymentError("currency_mismatch")
     if charge.metadata_order_id and charge.metadata_order_id != order.external_order_id:
         raise PaymentError("order_reference_mismatch")
-    if not charge.is_test and settings.payment_provider != "omise":
-        raise PaymentError("livemode_in_test_env")
+    if settings.is_secure_env() and charge.is_test is False:
+        raise PaymentError("livemode_not_allowed_in_secure_env")
+    if settings.is_dev_env() and charge.is_test is False and settings.payment_provider == "omise_mock":
+        raise PaymentError("livemode_in_mock_env")
 
 
 def create_checkout_order(
@@ -41,8 +48,11 @@ def create_checkout_order(
     utm_channel: str | None = None,
     utm_payload: dict | None = None,
 ) -> PaymentOrder:
-    if settings.is_production() and settings.payment_provider == "omise_mock":
-        raise PaymentError("mock_payments_forbidden_in_production")
+    _validate_mode(mode_slug)
+    if settings.is_secure_env() and settings.payment_provider == "omise_mock":
+        raise PaymentError("mock_payments_forbidden")
+    if source_type != "promptpay":
+        raise PaymentError("promptpay_only")
     if not can_accept_new_purchase(db):
         raise PaymentError("capacity_insufficient")
 
@@ -51,10 +61,11 @@ def create_checkout_order(
         user_id=user.id,
         external_order_id=_external_order_id(),
         amount_satang=amount_satang,
+        currency="THB",
         mode_slug=mode_slug,
-        source_type=source_type,
+        source_type="promptpay",
         status=PaymentStatus.pending,
-        is_test=settings.payment_provider != "omise" or not settings.omise_secret_key,
+        is_test=True,
         utm_channel=utm_channel,
         utm_payload=utm_payload,
     )
@@ -67,19 +78,18 @@ def create_checkout_order(
             amount_satang=amount_satang,
             currency="THB",
             order_id=order.external_order_id,
-            source_type=source_type,
-            token=token,
+            source_type="promptpay",
+            token=None,
             return_uri=f"{settings.public_base_url}/payments/return/{order.id}",
         )
     )
     order.omise_charge_id = charge.charge_id
     order.promptpay_qr_uri = charge.qr_image_uri or charge.authorize_uri
-    charge.amount_satang = charge.amount_satang or amount_satang
-    charge.currency = charge.currency or "THB"
-    charge.metadata_order_id = charge.metadata_order_id or order.external_order_id
+    order.is_test = charge.is_test
     if charge.paid:
         _validate_charge_for_order(charge, order)
         order.status = PaymentStatus.successful
+        order.is_test = charge.is_test
         _grant_entitlement(db, order)
     db.commit()
     db.refresh(order)
@@ -116,9 +126,7 @@ def verify_and_finalize(db: Session, order_id: uuid.UUID, user_id: uuid.UUID | N
         return order
     provider = get_payment_provider()
     charge = provider.retrieve_charge(order.omise_charge_id)
-    charge.amount_satang = charge.amount_satang or order.amount_satang
-    charge.currency = charge.currency or order.currency
-    charge.metadata_order_id = charge.metadata_order_id or order.external_order_id
+    order.is_test = charge.is_test
     if charge.paid:
         try:
             _validate_charge_for_order(charge, order)
@@ -152,11 +160,8 @@ def handle_webhook(db: Session, event_id: str, payload: dict) -> bool:
 
 
 def simulate_mock_payment(db: Session, order_id: uuid.UUID, user_id: uuid.UUID) -> PaymentOrder:
-    """Dev/test only: mark a specific mock PromptPay charge paid."""
-    if settings.is_production() or not settings.allow_dev_payment_simulation:
+    if not settings.is_dev_env() or not settings.allow_dev_payment_simulation:
         raise PaymentError("simulation_disabled")
-    from app.services.omise_client import OmiseMockProvider
-
     order = db.get(PaymentOrder, order_id)
     if not order or order.user_id != user_id:
         raise PaymentError("order_not_found")

@@ -9,9 +9,11 @@ def test_successful_payment_grants_one_entitlement(db_session):
     user = User(email="buyer@example.com", locale="en")
     db_session.add(user)
     db_session.commit()
-    order = create_checkout_order(db_session, user, "professional", source_type="card", token="tok_test")
+    order = create_checkout_order(db_session, user, "professional", source_type="promptpay")
+    assert order.status == PaymentStatus.pending
+    simulate_mock_payment(db_session, order.id, user.id)
+    order = db_session.get(PaymentOrder, order.id)
     assert order.status == PaymentStatus.successful
-    assert order.promptpay_qr_uri is None
     ents = db_session.scalars(select(Entitlement).where(Entitlement.user_id == user.id)).all()
     assert len(ents) == 1
 
@@ -32,7 +34,8 @@ def test_duplicate_webhook_idempotent(db_session):
     user = User(email="w@example.com", locale="en")
     db_session.add(user)
     db_session.commit()
-    order = create_checkout_order(db_session, user, "professional", source_type="card", token="tok_test")
+    order = create_checkout_order(db_session, user, "professional", source_type="promptpay")
+    simulate_mock_payment(db_session, order.id, user.id)
     payload = {"id": "evt_1", "data": {"id": order.omise_charge_id}}
     assert handle_webhook(db_session, "evt_1", payload) is True
     count1 = db_session.scalar(select(func.count()).select_from(Entitlement))

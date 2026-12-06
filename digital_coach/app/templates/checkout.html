@@ -2,27 +2,12 @@
 {% block content %}
 <section class="card">
   <h1>{{ t('checkout') }}</h1>
-  <p class="price">THB {{ price_thb }} ({{ payment_provider }} sandbox)</p>
-  <form method="post" action="/payments/checkout/{{ mode_slug }}" id="checkout-form">
-    <label>Payment method
-      <select name="source_type" id="source_type">
-        <option value="promptpay">PromptPay (preferred)</option>
-        <option value="card">Card (Omise.js token — test)</option>
-      </select>
-    </label>
-    <div id="card-fields" style="display:none;">
-      <label>Omise card token (never enter raw card numbers here)
-        <input type="text" name="omise_token" placeholder="tokbn_test_..." />
-      </label>
-    </div>
+  <p class="price">THB {{ price_thb }} · PromptPay only</p>
+  <form method="post" action="/payments/checkout/{{ mode_slug }}">
+    <input type="hidden" name="source_type" value="promptpay" />
     <input type="hidden" name="utm_channel" value="organic_search" />
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <button class="btn" type="submit">Pay THB {{ price_thb }}</button>
   </form>
 </section>
-<script>
-  const sel = document.getElementById('source_type');
-  const card = document.getElementById('card-fields');
-  sel.addEventListener('change', () => card.style.display = sel.value === 'card' ? 'block' : 'none');
-</script>
 {% endblock %}

@@ -50,19 +50,27 @@ def get_locale(request: Request, user: User | None = None) -> str:
     return "th" if accept.lower().startswith("th") else "en"
 
 
+def expected_csrf_sid(user: User | None) -> str:
+    return str(user.id) if user else "anon"
+
+
 def template_extras(user: User | None = None) -> dict:
-    sid = str(user.id) if user else "anon"
+    sid = expected_csrf_sid(user)
     return {
         "csrf_token": generate_csrf_token(sid),
         "mock_banner": settings.show_mock_banner(),
         "ga4": ga4_snippet_for_user(user),
+        "allow_payment_simulation": settings.allow_dev_payment_simulation and settings.is_dev_env(),
     }
 
 
 def verify_csrf(
+    request: Request,
     csrf_token: Annotated[str | None, Form(alias="csrf_token")] = None,
+    user: Annotated[User | None, Depends(get_current_user)] = None,
 ) -> None:
     if not settings.csrf_protect:
         return
-    if not validate_csrf_token(csrf_token):
+    expected = expected_csrf_sid(user)
+    if not validate_csrf_token(csrf_token, expected):
         raise HTTPException(status_code=403, detail="csrf_failed")

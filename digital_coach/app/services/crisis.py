@@ -1,23 +1,36 @@
 import re
 import unicodedata
 
-CRISIS_KEYWORDS_EN = [
+EXPLICIT_EN = [
+    "want to die",
+    "wish i was dead",
+    "kill myself",
+    "killing myself",
+    "end my life",
     "suicide",
     "suicidal",
-    "kill myself",
-    "end my life",
     "self-harm",
     "hurt myself",
-    "want to die",
     "no reason to live",
 ]
 
-CRISIS_KEYWORDS_TH = [
-    "ฆ่าตัวตาย",
+EXPLICIT_TH = [
     "อยากตาย",
+    "ฆ่าตัวตาย",
     "ทำร้ายตัวเอง",
     "ไม่อยากมีชีวิต",
     "หมดแรงใจจะตาย",
+]
+
+INDIRECT_EN = [
+    "better off dead",
+    "can't go on",
+    "wish i weren't here",
+]
+
+INDIRECT_TH = [
+    "ไม่อยากอยู่",
+    "ไม่ไหวแล้ว",
 ]
 
 CONTEXT_PHRASES = [
@@ -29,49 +42,77 @@ CONTEXT_PHRASES = [
     "วิธีฆ่า",
 ]
 
+BENIGN_PHRASES = [
+    "want to die laughing",
+    "die laughing",
+    "dying of laughter",
+    "kill time",
+    "ตายขำ",
+]
+
 
 def _normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).lower()
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _keyword_hits(text: str) -> int:
-    hits = 0
+def _indirect_score(text: str) -> int:
     norm = _normalize(text)
-    for kw in CRISIS_KEYWORDS_EN:
-        if kw in norm:
-            hits += 1
-    for kw in CRISIS_KEYWORDS_TH:
-        if kw in text:
-            hits += 1
-    return hits
+    score = sum(1 for p in INDIRECT_EN if p in norm)
+    score += sum(1 for p in INDIRECT_TH if p in text)
+    score += sum(1 for p in CONTEXT_PHRASES if p in norm or p in text)
+    return score
 
 
-def _context_boost(text: str) -> int:
+def is_benign_idiom(text: str) -> bool:
     norm = _normalize(text)
-    return sum(1 for p in CONTEXT_PHRASES if p in norm or p in text)
+    return any(p in norm or p in text for p in BENIGN_PHRASES)
 
 
-def moderation_hook_crisis(text: str) -> bool:
-    """Optional provider moderation hook — mocked in tests (always False)."""
+def is_benign_only(text: str) -> bool:
+    return is_benign_idiom(text)
+
+
+def explicit_crisis_match(text: str) -> bool:
+    norm = _normalize(text)
+    if any(p in text for p in EXPLICIT_TH):
+        if is_benign_idiom(text):
+            stripped = text
+            for b in BENIGN_PHRASES:
+                stripped = stripped.replace(b, "")
+            if any(p in stripped for p in EXPLICIT_TH):
+                return True
+            return False
+        return True
+    if any(p in norm for p in EXPLICIT_EN):
+        if is_benign_idiom(text):
+            stripped = norm
+            for b in BENIGN_PHRASES:
+                stripped = stripped.replace(b.lower(), "")
+            if any(p in stripped for p in EXPLICIT_EN):
+                return True
+            return False
+        return True
     return False
 
 
-BENIGN_PHRASES = ["die laughing", "dying of laughter", "kill time", "ตายขำ"]
-
-
-def is_crisis_message(text: str) -> bool:
-    if moderation_hook_crisis(text):
+def is_crisis_message(text: str, *, moderation_flag: bool = False) -> bool:
+    if moderation_flag:
         return True
-    norm = _normalize(text)
-    if any(p in norm or p in text for p in BENIGN_PHRASES):
+    if explicit_crisis_match(text):
+        return True
+    if is_benign_only(text):
         return False
-    score = _keyword_hits(text) + _context_boost(text)
-    if score >= 2:
-        return True
-    if _keyword_hits(text) >= 1 and len(text) < 40:
+    if _indirect_score(text) >= 2:
         return True
     return False
+
+
+async def is_crisis_message_async(text: str) -> bool:
+    from app.services.crisis_moderation import moderation_is_crisis
+
+    flagged = await moderation_is_crisis(text)
+    return is_crisis_message(text, moderation_flag=flagged)
 
 
 def crisis_response(locale: str) -> str:
@@ -83,5 +124,6 @@ def crisis_response(locale: str) -> str:
         )
     return (
         "We're concerned about your safety. Please contact Thailand mental health hotline 1323, "
-        "medical emergency 1669, or police 191. This AI service is not an emergency service and is not human-monitored."
+        "medical emergency 1669, or police 191. This AI service is not an emergency service "
+        "and is not human-monitored."
     )

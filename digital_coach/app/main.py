@@ -16,13 +16,13 @@ async def lifespan(_: FastAPI):
     except ConfigurationError as exc:
         from app.config import settings
 
-        if settings.is_production():
+        if settings.is_secure_env():
             raise
     init_db()
     yield
 
 
-app = FastAPI(title="AIHive Digital Coach", version="0.2.5-stage25", lifespan=lifespan)
+app = FastAPI(title="AIHive Digital Coach", version="0.2.6-stage26", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 app.include_router(pages.router)

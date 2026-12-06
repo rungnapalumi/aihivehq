@@ -1,0 +1,3 @@
+# Third-party license review (summary)
+
+Stage 2.5 spot-check of `digital_coach/requirements.txt` dependencies: FastAPI (MIT), SQLAlchemy (MIT), psycopg (LGPL with exceptions), httpx (BSD), cryptography (Apache/BSD), Playwright (Apache 2.0). Full SPDX inventory deferred to Stage 3 with `pip-licenses` in CI. No copyleft obligations identified for typical SaaS deployment pattern; CEO counsel to confirm.

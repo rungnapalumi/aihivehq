@@ -21,13 +21,6 @@ def _start_session(db, user, entitlement_id: uuid.UUID) -> CoachingSession:
     return start_session(db, user, ent)
 
 
-@router.get("/sessions/start/{entitlement_id}")
-def start_coaching_session_get(entitlement_id: uuid.UUID, db: DbDep, user: User = Depends(require_user)):
-    session = _start_session(db, user, entitlement_id)
-    track_event(db, "mode_selected", user_id=user.id, properties={"mode": session.mode_slug})
-    return RedirectResponse(url=f"/coach/{session.id}", status_code=303)
-
-
 @router.post("/sessions/start/{entitlement_id}")
 def start_coaching_session_post(
     entitlement_id: uuid.UUID, db: DbDep, user: User = Depends(require_user), _: None = Depends(verify_csrf)

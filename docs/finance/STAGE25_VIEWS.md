@@ -17,4 +17,14 @@ Domain renewals 7,659 · hosting/DB 5,148 · API experiment 330 · payout fees 2
 
 ## View B — Full economic cost
 
-Allocated tool costs (Cursor, Grok Bot, ChatGPT) and founder time documented qualitatively only in Stage 2.5 — no double-counting with View A cash lines.
+**Stage 2.6 addendum (allocations, THB 0 cash):**
+
+| Line | Stage 2.6 allocation | Evidence |
+|------|----------------------|----------|
+| Founder engineering time | Mission 001 Stage 2.6 remediation (C1–C11) | Qualitative — not invoiced |
+| Cursor Cloud Agent compute | Included in existing Cursor plan | No incremental cash (View A) |
+| Grok Bot / ChatGPT seats | Not separately metered this stage | **Missing:** per-seat THB if finance needs accrual |
+| OpenAI API | **USD 0** — mock provider only in CI/local | View A aligned |
+| Omise / email | **THB 0** — mock/file outbox | View A aligned |
+
+Founder time and SaaS allocations remain qualitative to avoid double-counting View A cash lines. Provide finance-owned seat counts if View B must be fully numeric.

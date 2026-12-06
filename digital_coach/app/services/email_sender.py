@@ -50,9 +50,9 @@ class SMTPEmailSender(EmailSender):
         msg["From"] = settings.email_from
         msg["To"] = email
         msg.set_content(f"Sign in: {link}")
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as smtp:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as smtp:
+            smtp.starttls()
             if settings.smtp_user:
-                smtp.starttls()
                 smtp.login(settings.smtp_user, settings.smtp_password)
             smtp.send_message(msg)
 
@@ -65,7 +65,7 @@ class ResendEmailSender(EmailSender):
             raise RuntimeError("RESEND_API_KEY not configured")
         import httpx
 
-        httpx.post(
+        resp = httpx.post(
             "https://api.resend.com/emails",
             headers={"Authorization": f"Bearer {settings.resend_api_key}"},
             json={
@@ -76,10 +76,12 @@ class ResendEmailSender(EmailSender):
             },
             timeout=20.0,
         )
+        if resp.status_code >= 300:
+            raise RuntimeError(f"resend send failed status={resp.status_code}")
 
 
 def get_email_sender() -> EmailSender:
-    if settings.is_production() and settings.email_sender in ("console", "file"):
+    if settings.is_secure_env() and settings.email_sender in ("console", "file"):
         raise RuntimeError("production forbids console/file email")
     sender = settings.email_sender.lower()
     if sender == "smtp":

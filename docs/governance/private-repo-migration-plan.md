@@ -1,6 +1,8 @@
 # DRAFT — Private repository migration plan
 
-**Status:** Document only — not executed in Stage 2.5.
+**Status:** Document only — not executed in Stage 2.6 (no visibility change).
+
+**Historical note:** A legacy `aihive_coach.db` existed in git history; Stage 2.0 investigated without filter-repo. Stage 2.6 adds CI forbidden-path checks for `*.db` / `.env`. Private migration should still include secret scan + path guard in required checks.
 
 1. Confirm GitHub plan supports private repos and collaborator seats.  
 2. Switch repository visibility to private in GitHub settings (CEO action).  

@@ -7,7 +7,7 @@
   <img class="qr" src="{{ order.promptpay_qr_uri }}" alt="PromptPay QR for this order" />
   {% endif %}
   <p id="status">Status: {{ order.status.value }} (polling…)</p>
-  {% if allow_simulation %}
+  {% if allow_payment_simulation %}
   <form method="post" action="/payments/promptpay/{{ order.id }}/simulate">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <button class="btn btn-secondary" type="submit">Simulate PromptPay success (mock only)</button>

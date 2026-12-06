@@ -7,6 +7,7 @@ from app.config import settings
 from app.models import Entitlement, SpendBudget, User
 from app.services.coaching import CoachingError, process_user_message, start_session
 from app.services.payments import PaymentError, create_checkout_order
+from tests.conftest import paid_entitlement_for
 from app.services.spend_control import can_accept_new_purchase
 
 
@@ -25,15 +26,14 @@ def test_new_purchase_blocked_when_cap_hit(db_session):
     budget.cumulative_spend_usd = settings.ai_cumulative_cap_usd
     db_session.commit()
     with pytest.raises(PaymentError):
-        create_checkout_order(db_session, user, "professional", source_type="card", token="tok")
+        create_checkout_order(db_session, user, "professional", source_type="promptpay")
 
 
 def test_session_spend_limit_enforced(db_session):
     user = User(email="spend@example.com", locale="en")
     db_session.add(user)
     db_session.commit()
-    order = create_checkout_order(db_session, user, "professional", source_type="card", token="tok")
-    ent = db_session.scalar(select(Entitlement).where(Entitlement.payment_order_id == order.id))
+    ent = paid_entitlement_for(db_session, user)
     session = start_session(db_session, user, ent)
     session.session_spend_usd = settings.ai_session_spend_limit_usd
     db_session.commit()

@@ -46,7 +46,8 @@ def export_user_data(db: Session, user_id: uuid.UUID) -> dict:
                 "session_id": str(m.session_id),
                 "status": m.status.value,
                 "credit_deducted": m.credit_deducted,
-                "user_preview": (decrypt_text(m.user_text) or "")[:80],
+                "user_text": decrypt_text(m.user_text),
+                "assistant_text": decrypt_text(m.assistant_text),
             }
             for m in messages
         ],

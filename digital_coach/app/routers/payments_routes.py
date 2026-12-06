@@ -52,7 +52,6 @@ def checkout_submit(
     db: DbDep,
     user: User = Depends(require_user),
     source_type: str = Form("promptpay"),
-    omise_token: str | None = Form(None),
     utm_channel: str | None = Form(None),
     _: None = Depends(verify_csrf),
 ):
@@ -64,7 +63,7 @@ def checkout_submit(
             user,
             mode_slug,
             source_type=source_type,
-            token=omise_token or None,
+            token=None,
             utm_channel=utm_channel,
         )
     except PaymentError as exc:
@@ -91,7 +90,7 @@ def promptpay_page(order_id: uuid.UUID, request: Request, db: DbDep, user: User 
             "locale": locale,
             "t": lambda k: t(locale, k),
             "order": order,
-            "allow_simulation": settings.allow_dev_payment_simulation and not settings.is_production(),
+            "allow_payment_simulation": settings.allow_dev_payment_simulation and settings.is_dev_env(),
             **template_extras(user),
         },
     )

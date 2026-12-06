@@ -11,7 +11,8 @@ SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 
 def init_db() -> None:
-    Base.metadata.create_all(bind=engine)
+    if settings.use_create_all_bootstrap:
+        Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         if db.scalar(select(SpendBudget).where(SpendBudget.id == 1)) is None:
             db.add(SpendBudget(id=1, cumulative_spend_usd=0.0))

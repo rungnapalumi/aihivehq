@@ -10,7 +10,7 @@ from app.services.coaching import start_session
 from app.services.payments import create_checkout_order
 from tests.conftest import grant_consent
 
-SCREENSHOT_DIR = Path(os.environ.get("DIGITAL_COACH_SCREENSHOTS", "/opt/cursor/artifacts/stage25_screenshots"))
+SCREENSHOT_DIR = Path(os.environ.get("DIGITAL_COACH_SCREENSHOTS", "/opt/cursor/artifacts/stage26_screenshots"))
 
 
 @pytest.mark.e2e

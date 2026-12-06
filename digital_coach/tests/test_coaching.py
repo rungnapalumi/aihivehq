@@ -1,13 +1,11 @@
 import asyncio
-import uuid
 
 import pytest
 from sqlalchemy import select
 
-from app.models import CoachingMessage, Entitlement, User
+from app.models import CoachingMessage, User
 from app.services.coaching import CoachingError, generate_summary, process_user_message, start_session
-from app.services.payments import create_checkout_order
-from app.services.ai_provider import MockAIProvider
+from tests.conftest import paid_entitlement_for
 
 
 @pytest.fixture
@@ -15,8 +13,7 @@ def paid_entitlement(db_session):
     user = User(email="coachuser@example.com", locale="en")
     db_session.add(user)
     db_session.commit()
-    order = create_checkout_order(db_session, user, "professional", source_type="card", token="tok_test")
-    ent = db_session.scalar(select(Entitlement).where(Entitlement.payment_order_id == order.id))
+    ent = paid_entitlement_for(db_session, user)
     return user, ent
 
 

@@ -2,6 +2,9 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEV_APP_ENVS = frozenset({"development", "dev", "test"})
+SECURE_APP_ENVS = frozenset({"production", "staging"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -29,6 +32,7 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     ai_provider: str = "mock"
     ai_request_timeout_seconds: float = 30.0
+    ai_max_retries: int = 2
 
     ai_max_input_chars: int = 1200
     ai_max_reply_tokens: int = 450
@@ -38,6 +42,8 @@ class Settings(BaseSettings):
     ai_daily_spend_limit_usd: float = 1.00
     ai_monthly_spend_limit_usd: float = 10.00
     ai_cumulative_cap_usd: float = 10.00
+
+    spend_reservation_ttl_seconds: int = 300
 
     product_price_thb: int = 29
     product_messages: int = 20
@@ -63,13 +69,20 @@ class Settings(BaseSettings):
 
     annual_revenue_ceiling_thb: float = 24000.0
 
-    def is_production(self) -> bool:
-        return self.app_env == "production"
+    use_create_all_bootstrap: bool = False
+
+    def is_dev_env(self) -> bool:
+        return self.app_env in DEV_APP_ENVS
+
+    def is_secure_env(self) -> bool:
+        return self.app_env in SECURE_APP_ENVS
 
     def admin_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
     def show_mock_banner(self) -> bool:
+        if self.is_secure_env():
+            return False
         return self.ai_provider == "mock" or self.payment_provider == "omise_mock"
 
 

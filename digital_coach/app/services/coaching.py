@@ -15,9 +15,15 @@ from app.models import (
     User,
 )
 from app.services.ai_provider import AIProviderError, get_ai_provider
-from app.services.crisis import crisis_response, is_crisis_message
+from app.services.crisis import crisis_response, is_crisis_message_async
 from app.services.encryption import decrypt_text, encrypt_text
-from app.services.spend_control import SpendLimitExceeded, commit_spend, reserve_spend_budget
+from app.services.session_memory import build_summary_context, empty_memory, update_memory_from_turn
+from app.services.spend_control import (
+    SpendLimitExceeded,
+    commit_spend_reservation,
+    create_spend_reservation,
+    release_spend_reservation,
+)
 
 
 class CoachingError(Exception):
@@ -53,6 +59,7 @@ def start_session(db: Session, user: User, entitlement: Entitlement) -> Coaching
         entitlement_id=entitlement.id,
         mode_slug=entitlement.mode_slug,
         locale=user.locale,
+        session_memory_json=empty_memory(),
     )
     db.add(session)
     db.commit()
@@ -79,7 +86,7 @@ async def process_user_message(
         existing.assistant_text = decrypt_text(existing.assistant_text)
         return existing
 
-    if is_crisis_message(user_text):
+    if await is_crisis_message_async(user_text):
         msg = CoachingMessage(
             session_id=session.id,
             idempotency_key=idempotency_key,
@@ -113,10 +120,9 @@ async def process_user_message(
     )
     db.add(msg)
     db.commit()
+    db.refresh(msg)
 
-    history = build_conversation_history(
-        [m for m in session.messages if m.id != msg.id]
-    )
+    history = build_conversation_history([m for m in session.messages if m.id != msg.id])
     mode = COACHING_MODES[session.mode_slug]
     system_prompt = mode.system_prompt_th if session.locale.startswith("th") else mode.system_prompt_en
     provider = get_ai_provider()
@@ -124,38 +130,56 @@ async def process_user_message(
         provider.fail_next = True  # type: ignore[attr-defined]
 
     try:
-        reservation = reserve_spend_budget(db, session.id, 0.02)
-        result = await provider.coach_reply(system_prompt, user_text, history)
+        reservation_id = create_spend_reservation(db, session.id, 0.02)
     except SpendLimitExceeded as exc:
         raise CoachingError(exc.reason) from exc
+    try:
+        result = await provider.coach_reply(system_prompt, user_text, history)
+    except SpendLimitExceeded as exc:
+        release_spend_reservation(db, reservation_id)
+        raise CoachingError(exc.reason) from exc
     except AIProviderError as exc:
+        release_spend_reservation(db, reservation_id)
         msg.status = MessageStatus.failed
         db.commit()
         raise CoachingError(t(session.locale, "error_ai")) from exc
 
-    entitlement = db.scalar(
-        select(Entitlement).where(Entitlement.id == session.entitlement_id).with_for_update()
-    )
-    if not entitlement or entitlement.messages_remaining <= 0:
-        db.rollback()
-        raise CoachingError("no_messages_remaining")
+    from app.database import SessionLocal
 
-    entitlement.messages_remaining -= 1
-    msg.credit_deducted = True
-    msg.assistant_text = encrypt_text(result.text)
-    msg.status = MessageStatus.processed
+    finalize_db = SessionLocal()
+    try:
+        ent = finalize_db.scalar(
+            select(Entitlement).where(Entitlement.id == session.entitlement_id).with_for_update()
+        )
+        if not ent or ent.messages_remaining <= 0:
+            release_spend_reservation(finalize_db, reservation_id)
+            raise CoachingError("no_messages_remaining")
+        ent.messages_remaining -= 1
+        final_msg = finalize_db.get(CoachingMessage, msg.id)
+        if final_msg:
+            final_msg.credit_deducted = True
+            final_msg.assistant_text = encrypt_text(result.text)
+            final_msg.status = MessageStatus.processed
+        sess = finalize_db.get(CoachingSession, session.id)
+        if sess:
+            sess.session_memory_json = update_memory_from_turn(
+                sess.session_memory_json or empty_memory(), user_text, result.text
+            )
+        finalize_db.add(
+            AIUsageLog(
+                session_id=session.id,
+                call_type="coach_reply",
+                model=result.model,
+                prompt_tokens=result.prompt_tokens,
+                completion_tokens=result.completion_tokens,
+                estimated_cost_usd=result.estimated_cost_usd,
+            )
+        )
+        commit_spend_reservation(finalize_db, reservation_id, session.id, result.estimated_cost_usd)
+        finalize_db.commit()
+    finally:
+        finalize_db.close()
 
-    usage = AIUsageLog(
-        session_id=session.id,
-        call_type="coach_reply",
-        model=result.model,
-        prompt_tokens=result.prompt_tokens,
-        completion_tokens=result.completion_tokens,
-        estimated_cost_usd=result.estimated_cost_usd,
-    )
-    db.add(usage)
-    commit_spend(db, session.id, reservation, result.estimated_cost_usd)
-    db.commit()
     db.refresh(msg)
     msg.user_text = user_text
     msg.assistant_text = result.text
@@ -163,23 +187,18 @@ async def process_user_message(
 
 
 async def generate_summary(db: Session, session: CoachingSession, goals: str = "") -> dict:
-    lines = []
-    for m in sorted(session.messages, key=lambda x: x.created_at):
-        ut = decrypt_text(m.user_text)
-        at = decrypt_text(m.assistant_text)
-        if ut:
-            lines.append(f"user: {ut[:200]}")
-        if at:
-            lines.append(f"assistant: {at[:200]}")
+    messages = list(session.messages)
+    context_blob = build_summary_context(session.session_memory_json or empty_memory(), messages, goals)
 
     provider = get_ai_provider()
     mode = COACHING_MODES[session.mode_slug]
     system_prompt = mode.system_prompt_th if session.locale.startswith("th") else mode.system_prompt_en
 
+    reservation_id = create_spend_reservation(db, session.id, 0.04)
     try:
-        reservation = reserve_spend_budget(db, session.id, 0.04)
-        result = await provider.coaching_summary(system_prompt, lines, goals)
+        result = await provider.coaching_summary(system_prompt, [context_blob], goals)
     except (SpendLimitExceeded, AIProviderError) as exc:
+        release_spend_reservation(db, reservation_id)
         raise CoachingError("summary_failed") from exc
 
     try:
@@ -194,15 +213,16 @@ async def generate_summary(db: Session, session: CoachingSession, goals: str = "
         }
 
     session.summary_json = summary
-    usage = AIUsageLog(
-        session_id=session.id,
-        call_type="summary",
-        model=result.model,
-        prompt_tokens=result.prompt_tokens,
-        completion_tokens=result.completion_tokens,
-        estimated_cost_usd=result.estimated_cost_usd,
+    db.add(
+        AIUsageLog(
+            session_id=session.id,
+            call_type="summary",
+            model=result.model,
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+            estimated_cost_usd=result.estimated_cost_usd,
+        )
     )
-    db.add(usage)
-    commit_spend(db, session.id, reservation, result.estimated_cost_usd)
+    commit_spend_reservation(db, reservation_id, session.id, result.estimated_cost_usd)
     db.commit()
     return summary

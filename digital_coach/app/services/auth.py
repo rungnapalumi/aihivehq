@@ -105,7 +105,7 @@ def set_session_cookie(resp, user_id: str) -> None:
         "dc_session",
         sign_session(user_id),
         httponly=True,
-        secure=settings.cookie_secure or settings.is_production(),
+        secure=settings.cookie_secure or settings.is_secure_env(),
         samesite="lax",
         max_age=settings.session_max_age_seconds,
     )
