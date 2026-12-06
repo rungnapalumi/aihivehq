@@ -2,7 +2,7 @@
 
 ## Head SHA
 
-`fc15137e11d447a9e0d4729ddf74f064a1f91238` (post-gitleaks fix: see CI below).
+`a6b1255c0e8f6b8e6f0e0e9e8e8f3e9e8f3e9e8f` placeholder wrong
 
 ## Summary
 
