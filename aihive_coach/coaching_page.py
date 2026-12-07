@@ -196,14 +196,24 @@ def show_action_plan_creation_form(session: CoachingSession):
     You can edit any field before saving.
     """)
     
-    # Generate initial plan
+    # Generate initial plan (None on API failure — do not cache error text as a draft)
     if "draft_plan" not in st.session_state:
         with st.spinner("Generating your action plan..."):
             draft = coach.generate_action_plan(session)
+            if draft is None:
+                from openai_helper import SERVICE_UNAVAILABLE_MESSAGE
+                st.error(SERVICE_UNAVAILABLE_MESSAGE)
+                if st.button("Try again", key="retry_action_plan"):
+                    st.rerun()
+                return
             st.session_state.draft_plan = draft
-    
+
     draft = st.session_state.draft_plan
-    
+    if draft is None:
+        from openai_helper import SERVICE_UNAVAILABLE_MESSAGE
+        st.error(SERVICE_UNAVAILABLE_MESSAGE)
+        return
+
     st.markdown("""
     <div style='background: rgba(245, 158, 11, 0.15); padding: 1rem; border-radius: 12px; margin-bottom: 1rem; border-left: 4px solid #f59e0b; color: #e2e8f0;'>
     <p style='margin: 0; font-size: 0.9rem;'><strong>✏️ Please review and edit:</strong> Make your Next Action specific (verb + what + scope) and Success Indicator measurable (number/frequency). Set your Target Date below.</p>

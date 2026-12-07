@@ -29,6 +29,8 @@ class Config:
     # max_completion_tokens sent to the API (legacy env name MAX_TOKENS preserved)
     MAX_TOKENS: int = int(os.getenv("MAX_TOKENS", "2000"))
     TEMPERATURE: float = float(os.getenv("TEMPERATURE", "0.7"))
+    # Per-session OpenAI spend ceiling (USD). Same as Developer/Finance; do not raise.
+    SESSION_COST_LIMIT_USD: float = float(os.getenv("SESSION_COST_LIMIT_USD", "0.05"))
 
     # Feature Flags
     # Demo is opt-in via ENABLE_DEMO_MODE=true, or auto when no API key is set.

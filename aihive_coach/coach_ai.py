@@ -19,6 +19,9 @@ from openai_helper import (
     SERVICE_UNAVAILABLE_MESSAGE,
 )
 
+# Same per-session ceiling as Developer/Finance ($0.05). Do not raise.
+SESSION_COST_LIMIT_USD = getattr(config, "SESSION_COST_LIMIT_USD", 0.05)
+
 
 class CoachAI:
     """AI Coach with OpenAI integration and labelled demo mode"""
@@ -26,6 +29,8 @@ class CoachAI:
     def __init__(self):
         self.demo_mode = config.is_demo_mode()
         self.client = None
+        # Estimated spend per coaching session id (USD) for terra fallback gating
+        self._session_spend_usd: Dict[str, float] = {}
 
         if not self.demo_mode:
             try:
@@ -37,6 +42,19 @@ class CoachAI:
                 # Do not silently switch to demo when a key was configured
                 print(f"OpenAI initialization failed: {type(e).__name__}. API path unavailable.")
                 self.client = None
+
+    def _session_spent(self, session_id: str) -> float:
+        return float(self._session_spend_usd.get(session_id, 0.0))
+
+    def _remaining_budget_usd(self, session_id: str) -> float:
+        return max(0.0, SESSION_COST_LIMIT_USD - self._session_spent(session_id))
+
+    def _record_spend(self, session_id: str, cost_usd: float) -> None:
+        if cost_usd and cost_usd > 0:
+            self._session_spend_usd[session_id] = self._session_spent(session_id) + float(cost_usd)
+
+    def _over_session_cap(self, session_id: str) -> bool:
+        return self._session_spent(session_id) >= SESSION_COST_LIMIT_USD
 
     def get_welcome_message(self, category: Optional[str] = None) -> str:
         """Generate welcome message"""
@@ -108,6 +126,8 @@ If you're in immediate danger, please call emergency services right away. Your l
         """Get response from OpenAI API — never silently falls back to demo."""
         if not self.client:
             return SERVICE_UNAVAILABLE_MESSAGE
+        if self._over_session_cap(session.id):
+            return SERVICE_UNAVAILABLE_MESSAGE
 
         try:
             messages = self._build_message_history(session)
@@ -119,9 +139,11 @@ If you're in immediate danger, please call emergency services right away. Your l
                 reasoning_effort=config.OPENAI_REASONING_EFFORT,
                 timeout=config.OPENAI_TIMEOUT_SECONDS,
                 max_retries=config.OPENAI_MAX_RETRIES,
+                remaining_budget_usd=self._remaining_budget_usd(session.id),
                 feature="coach_chat",
                 fx_rate=config.FX_THB_PER_USD,
             )
+            self._record_spend(session.id, result.estimated_cost_usd)
 
             if config.LOG_API_USAGE:
                 log = APIUsageLog(
@@ -226,24 +248,21 @@ If you're in immediate danger, please call emergency services right away. Your l
 
         return messages
 
-    def generate_action_plan(self, session: CoachingSession, user_input: Optional[Dict] = None) -> ActionPlan:
+    def generate_action_plan(
+        self, session: CoachingSession, user_input: Optional[Dict] = None
+    ) -> Optional[ActionPlan]:
         """
-        Generate action plan from session
-        user_input can override specific fields
+        Generate action plan from session.
+        user_input can override specific fields.
+        Returns None on API failure (DEF-05: do not stash error text as a draft plan).
         """
         if self.demo_mode or not self.client:
             if not self.demo_mode and not self.client:
-                # Real mode but client unavailable — return empty-ish plan with error note
-                return ActionPlan(
-                    user_id=session.user_id,
-                    session_id=session.id,
-                    goal=SERVICE_UNAVAILABLE_MESSAGE,
-                    key_insight="",
-                    next_action="",
-                    target_date=None,
-                    success_indicator="",
-                )
+                return None
             return self._generate_demo_action_plan(session, user_input)
+
+        if self._over_session_cap(session.id):
+            return None
 
         try:
             conversation_summary = "\n".join([
@@ -274,9 +293,11 @@ Be specific, actionable, and use the user's own language where possible."""
                 reasoning_effort=config.OPENAI_REASONING_EFFORT,
                 timeout=config.OPENAI_TIMEOUT_SECONDS,
                 max_retries=config.OPENAI_MAX_RETRIES,
+                remaining_budget_usd=self._remaining_budget_usd(session.id),
                 feature="coach_action_plan",
                 fx_rate=config.FX_THB_PER_USD,
             )
+            self._record_spend(session.id, result.estimated_cost_usd)
 
             plan_text = result.content
             parsed = self._parse_action_plan_text(plan_text)
@@ -290,7 +311,7 @@ Be specific, actionable, and use the user's own language where possible."""
             except Exception:
                 target_date_obj = date.today() + timedelta(days=7)
 
-            action_plan = ActionPlan(
+            return ActionPlan(
                 user_id=session.user_id,
                 session_id=session.id,
                 goal=parsed.get("goal", "Define my goal clearly"),
@@ -300,29 +321,11 @@ Be specific, actionable, and use the user's own language where possible."""
                 success_indicator=parsed.get("success_indicator", "Track my progress")
             )
 
-            return action_plan
-
         except ServiceUnavailableError:
-            return ActionPlan(
-                user_id=session.user_id,
-                session_id=session.id,
-                goal=SERVICE_UNAVAILABLE_MESSAGE,
-                key_insight="",
-                next_action="",
-                target_date=None,
-                success_indicator="",
-            )
+            return None
         except Exception as e:
             print(f"Action plan generation error: {type(e).__name__}")
-            return ActionPlan(
-                user_id=session.user_id,
-                session_id=session.id,
-                goal=SERVICE_UNAVAILABLE_MESSAGE,
-                key_insight="",
-                next_action="",
-                target_date=None,
-                success_indicator="",
-            )
+            return None
 
     def _generate_demo_action_plan(self, session: CoachingSession, user_input: Optional[Dict] = None) -> ActionPlan:
         """Generate a demo action plan with specific, measurable fields"""

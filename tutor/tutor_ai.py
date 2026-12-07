@@ -13,7 +13,10 @@ from aihive_coach.openai_helper import (
     SERVICE_UNAVAILABLE_MESSAGE,
 )
 from tutor.models import StudySession
-from typing import Tuple, List
+from typing import Dict, Tuple, List
+
+# Same per-session ceiling as Developer/Finance/Coach ($0.05). Do not raise.
+SESSION_COST_LIMIT_USD = getattr(config, "SESSION_COST_LIMIT_USD", 0.05)
 
 
 class TutorAI:
@@ -22,12 +25,27 @@ class TutorAI:
     def __init__(self):
         self.is_demo = config.is_demo_mode()
         self.client = None
+        # Estimated spend per study session id (USD) for terra fallback gating
+        self._session_spend_usd: Dict[str, float] = {}
         if not self.is_demo:
             try:
                 import openai
                 self.client = openai.OpenAI(api_key=config.OPENAI_API_KEY)
             except Exception:
                 self.client = None
+
+    def _session_spent(self, session_id: str) -> float:
+        return float(self._session_spend_usd.get(session_id, 0.0))
+
+    def _remaining_budget_usd(self, session_id: str) -> float:
+        return max(0.0, SESSION_COST_LIMIT_USD - self._session_spent(session_id))
+
+    def _record_spend(self, session_id: str, cost_usd: float) -> None:
+        if cost_usd and cost_usd > 0:
+            self._session_spend_usd[session_id] = self._session_spent(session_id) + float(cost_usd)
+
+    def _over_session_cap(self, session_id: str) -> bool:
+        return self._session_spent(session_id) >= SESSION_COST_LIMIT_USD
 
     def start_lesson(self, session: StudySession) -> str:
         """Generate the first explanation chunk and question"""
@@ -162,9 +180,19 @@ Great job on completing this study session! 🎉"""
 
         return (summary, questions)
 
-    def _chat(self, messages, *, max_completion_tokens: int, temperature: float, feature: str) -> str:
+    def _chat(
+        self,
+        messages,
+        *,
+        session: StudySession,
+        max_completion_tokens: int,
+        temperature: float,
+        feature: str,
+    ) -> str:
         if not self.client:
             raise ServiceUnavailableError(reason="openai_client_missing")
+        if self._over_session_cap(session.id):
+            raise ServiceUnavailableError(reason="session_cost_cap_reached")
         result = chat_completion(
             self.client,
             messages,
@@ -173,9 +201,11 @@ Great job on completing this study session! 🎉"""
             reasoning_effort=config.OPENAI_REASONING_EFFORT,
             timeout=config.OPENAI_TIMEOUT_SECONDS,
             max_retries=config.OPENAI_MAX_RETRIES,
+            remaining_budget_usd=self._remaining_budget_usd(session.id),
             feature=feature,
             fx_rate=config.FX_THB_PER_USD,
         )
+        self._record_spend(session.id, result.estimated_cost_usd)
         return result.content
 
     def _ai_start_lesson(self, session: StudySession) -> str:
@@ -200,6 +230,7 @@ Start the first lesson chunk now. Explain the basics and ask ONE specific questi
                     {"role": "system", "content": system_prompt},
                     {"role": "assistant", "content": "I'll help you learn! Let's start..."}
                 ],
+                session=session,
                 max_completion_tokens=500,
                 temperature=0.7,
                 feature="tutor_start",
@@ -221,6 +252,7 @@ Start the first lesson chunk now. Explain the basics and ask ONE specific questi
         try:
             result = self._chat(
                 messages,
+                session=session,
                 max_completion_tokens=200,
                 temperature=0.6,
                 feature="tutor_answer",
@@ -252,6 +284,7 @@ If you've covered 3-4 chunks already, suggest wrapping up the lesson."""}
         try:
             return self._chat(
                 messages,
+                session=session,
                 max_completion_tokens=500,
                 temperature=0.7,
                 feature="tutor_continue",
@@ -269,6 +302,7 @@ If you've covered 3-4 chunks already, suggest wrapping up the lesson."""}
                     {"role": "system", "content": f"Summarize what the learner covered in this study session about {session.topic}. Be specific about key concepts. Keep it to 3-4 sentences."},
                     {"role": "user", "content": conversation_text}
                 ],
+                session=session,
                 max_completion_tokens=300,
                 temperature=0.6,
                 feature="tutor_summary",
@@ -279,6 +313,7 @@ If you've covered 3-4 chunks already, suggest wrapping up the lesson."""}
                     {"role": "system", "content": f"Generate exactly 3 practice questions about {session.topic} ({session.level} level) based on what was covered. Format as a simple numbered list."},
                     {"role": "user", "content": f"Session covered: {summary}"}
                 ],
+                session=session,
                 max_completion_tokens=300,
                 temperature=0.7,
                 feature="tutor_questions",

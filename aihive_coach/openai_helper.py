@@ -102,13 +102,26 @@ def validate_model(model: str) -> str:
 
 
 def _load_config():
-    """Load coach config whether imported as package or run from aihive_coach/."""
+    """
+    Load coach config using a single already-imported module when possible.
+
+    Prefer whatever is already in sys.modules so flat `config` (Streamlit /
+    coach_ai) and `aihive_coach.config` (tutor/developer/finance) share one
+    Config instance when both names appear (DEF-03). Does not rewrite
+    sys.modules aliases (avoids breaking package attribute resolution).
+    """
+    import sys
+
+    for mod_name in ("config", "aihive_coach.config"):
+        mod = sys.modules.get(mod_name)
+        if mod is not None and hasattr(mod, "config"):
+            return mod.config
     try:
-        from aihive_coach.config import config  # type: ignore
-        return config
+        import config as cfg_mod  # type: ignore
+        return cfg_mod.config
     except ImportError:
-        from config import config  # type: ignore
-        return config
+        from aihive_coach.config import config as cfg  # type: ignore
+        return cfg
 
 
 def resolve_models(
@@ -195,7 +208,12 @@ def build_chat_kwargs(
 
 
 def _is_model_unavailable_error(exc: BaseException) -> bool:
-    """Detect model-unavailable class errors (safe to try fallback model)."""
+    """
+    Detect model-unavailable class errors (safe to try fallback model).
+
+    Status/code gated only — do not classify arbitrary exceptions whose
+    message happens to contain phrases like "does not exist" (DEF-06).
+    """
     status = getattr(exc, "status_code", None)
     body = getattr(exc, "body", None)
     code = None
@@ -204,6 +222,7 @@ def _is_model_unavailable_error(exc: BaseException) -> bool:
         if isinstance(err, dict):
             code = err.get("code") or err.get("type")
     message = str(exc).lower()
+    code_l = str(code).lower() if code else ""
     markers = (
         "model_not_found",
         "does not exist",
@@ -212,13 +231,15 @@ def _is_model_unavailable_error(exc: BaseException) -> bool:
         "not a valid model",
         "unknown model",
     )
-    if code and str(code).lower() in {"model_not_found", "invalid_request_error"} and any(
+    if code_l == "model_not_found":
+        return True
+    if code_l in {"invalid_request_error", "invalid_request"} and any(
         m in message for m in markers
     ):
         return True
     if status == 404 and any(m in message for m in markers):
         return True
-    return any(m in message for m in markers)
+    return False
 
 
 def _is_rate_limit_error(exc: BaseException) -> bool:
@@ -410,7 +431,19 @@ def chat_completion(
             fallback_reason,
         )
 
-        if remaining_budget_usd is not None and remaining_budget_usd < FALLBACK_MIN_BUDGET_USD:
+        if remaining_budget_usd is None:
+            # Callers must pass a session remaining budget so terra is never uncapped
+            _log_call(
+                model=primary,
+                prompt_tokens=0,
+                completion_tokens=0,
+                cost_usd=0.0,
+                fallback_reason="cost_cap_missing_remaining_budget",
+                feature=feature,
+            )
+            raise FallbackBudgetError(0.0, FALLBACK_MIN_BUDGET_USD) from exc
+
+        if remaining_budget_usd < FALLBACK_MIN_BUDGET_USD:
             _log_call(
                 model=primary,
                 prompt_tokens=0,
@@ -423,6 +456,15 @@ def chat_completion(
 
         if fallback == primary:
             raise ServiceUnavailableError(reason=fallback_reason) from exc
+
+        logger.info(
+            "openai_fallback_allowed feature=%s primary=%s fallback=%s "
+            "cost_cap_allowed=true remaining_budget_usd=%.6f",
+            feature or "-",
+            primary,
+            fallback,
+            remaining_budget_usd,
+        )
 
         fb_kwargs = build_chat_kwargs(
             model=fallback,

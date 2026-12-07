@@ -265,6 +265,35 @@ def test_fallback_blocked_by_cost_cap():
     assert client.chat.completions.create.call_count == 1
 
 
+def test_fallback_blocked_when_remaining_budget_omitted():
+    """DEF-01 hardening: None remaining_budget must not allow uncapped terra."""
+    unavailable = Exception("The model `gpt-6-luna` does not exist")
+    unavailable.status_code = 404
+    client = _client_side_effect(unavailable)
+    with pytest.raises(FallbackBudgetError):
+        chat_completion(
+            client,
+            [{"role": "user", "content": "hi"}],
+            max_completion_tokens=50,
+            max_retries=0,
+            primary_model="gpt-6-luna",
+            fallback_model="gpt-6.1-terra",
+            remaining_budget_usd=None,
+        )
+    assert client.chat.completions.create.call_count == 1
+
+
+def test_model_unavailable_classifier_ignores_message_only_errors():
+    """DEF-06: generic 'does not exist' without 404/code is not model-unavailable."""
+    from openai_helper import _is_model_unavailable_error
+
+    bare = Exception("file does not exist on disk")
+    assert _is_model_unavailable_error(bare) is False
+    gated = Exception("The model `gpt-6-luna` does not exist")
+    gated.status_code = 404
+    assert _is_model_unavailable_error(gated) is True
+
+
 # ---------------------------------------------------------------------------
 # Coach module
 # ---------------------------------------------------------------------------
@@ -341,8 +370,39 @@ def test_coach_action_plan_summary(coach_real):
     session.add_message("user", "I want to speak up more in meetings")
     session.add_message("assistant", "What makes that hard?")
     plan = coach.generate_action_plan(session)
+    assert plan is not None
     assert "Speak up" in plan.goal
     assert plan.target_date is not None
+
+
+def test_coach_passes_remaining_budget_and_blocks_terra_when_cap_low(coach_real):
+    """DEF-01: Coach gates terra fallback with session remaining budget ($0.05 cap)."""
+    from coach_ai import SESSION_COST_LIMIT_USD
+    from openai_helper import FALLBACK_MIN_BUDGET_USD
+
+    assert SESSION_COST_LIMIT_USD == 0.05
+    coach, client = coach_real
+    session = CoachingSession(user_id="u1")
+    # Simulate nearly exhausted session budget
+    coach._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD - (
+        FALLBACK_MIN_BUDGET_USD - 0.001
+    )
+    unavailable = Exception("The model `gpt-6-luna` does not exist")
+    unavailable.status_code = 404
+    client.chat.completions.create.side_effect = unavailable
+    response = asyncio.run(coach.get_response(session, "Help me plan my week"))
+    assert "temporarily unavailable" in response.lower()
+    assert client.chat.completions.create.call_count == 1  # no terra call
+
+
+def test_coach_action_plan_failure_returns_none_not_error_draft(coach_real):
+    """DEF-05: API failure must not produce a sticky error-text ActionPlan."""
+    coach, client = coach_real
+    client.chat.completions.create.side_effect = Exception("server error")
+    session = CoachingSession(user_id="u1")
+    session.add_message("user", "I want a plan")
+    plan = coach.generate_action_plan(session)
+    assert plan is None
 
 
 def test_crisis_before_api_and_hotline_1323(coach_real):
@@ -411,6 +471,74 @@ def test_tutor_api_failure_no_demo(monkeypatch):
     text = ai.start_lesson(session)
     assert "temporarily unavailable" in text.lower()
     assert "Demo mode" not in text
+
+
+def test_tutor_blocks_terra_fallback_when_session_cap_low(monkeypatch):
+    """DEF-01: Tutor passes remaining budget; terra blocked near $0.05 cap."""
+    from tutor.tutor_ai import TutorAI, SESSION_COST_LIMIT_USD
+    from tutor.models import StudySession
+    from openai_helper import FALLBACK_MIN_BUDGET_USD
+
+    assert SESSION_COST_LIMIT_USD == 0.05
+    client = MagicMock()
+    unavailable = Exception("The model `gpt-6-luna` does not exist")
+    unavailable.status_code = 404
+    client.chat.completions.create.side_effect = unavailable
+    ai = TutorAI()
+    ai.is_demo = False
+    ai.client = client
+    session = StudySession(user_id="t1", topic="Algebra", level="Beginner")
+    ai._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD - (
+        FALLBACK_MIN_BUDGET_USD - 0.001
+    )
+    text = ai.start_lesson(session)
+    assert "temporarily unavailable" in text.lower()
+    assert client.chat.completions.create.call_count == 1
+
+
+def test_finance_answer_wires_session_cost_into_remaining(monkeypatch):
+    """DEF-02: session_cost_usd must reduce remaining_budget passed to helper."""
+    from finance.finance_ai import FinanceAI, SESSION_COST_LIMIT_USD
+    from openai_helper import FALLBACK_MIN_BUDGET_USD
+    import aihive_coach.openai_helper as helper
+
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_MODEL", "gpt-6-luna")
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_FALLBACK_MODEL", "gpt-6.1-terra")
+    monkeypatch.setattr("aihive_coach.config.config._DEMO_FLAG", "false")
+
+    seen = {}
+
+    def _capture(*args, **kwargs):
+        seen["remaining_budget_usd"] = kwargs.get("remaining_budget_usd")
+        raise helper.ServiceUnavailableError(reason="forced")
+
+    monkeypatch.setattr("finance.finance_ai.chat_completion", _capture)
+    ai = FinanceAI()
+    ai.is_demo = False
+    ai.client = MagicMock()
+    spent = SESSION_COST_LIMIT_USD - (FALLBACK_MIN_BUDGET_USD - 0.001)
+    answer, cost = ai.answer(
+        "How do I track grocery spending?",
+        session_cost_usd=spent,
+    )
+    assert "temporarily unavailable" in answer.lower()
+    assert seen["remaining_budget_usd"] == pytest.approx(
+        SESSION_COST_LIMIT_USD - spent
+    )
+    assert seen["remaining_budget_usd"] < FALLBACK_MIN_BUDGET_USD
+
+
+def test_config_load_reuses_flat_module(monkeypatch):
+    """DEF-03: helper prefers already-imported flat config module object."""
+    import sys
+    import config as flat_config
+    from openai_helper import _load_config
+
+    # Ensure flat config is the one already loaded
+    sys.modules["config"] = flat_config
+    loaded = _load_config()
+    assert loaded is flat_config.config
 
 
 def test_developer_ai_helper_and_no_demo_on_failure(monkeypatch):

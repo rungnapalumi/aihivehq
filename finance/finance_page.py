@@ -310,7 +310,9 @@ def _show_money_coach():
 
         with st.spinner("Thinking..."):
             answer, cost_info = finance_ai.answer(
-                question, st.session_state.finance_qa_history[:-1]
+                question,
+                st.session_state.finance_qa_history[:-1],
+                session_cost_usd=st.session_state.finance_total_cost,
             )
 
         # Cost tracking (numbers only already logged inside finance_ai for real mode)
