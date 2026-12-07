@@ -19,7 +19,8 @@ from openai_helper import (
     SERVICE_UNAVAILABLE_MESSAGE,
 )
 
-# Same per-session ceiling as Developer/Finance ($0.05). Do not raise.
+# Tracking ceiling for terra FALLBACK gating only ($0.05, same as Dev/Finance).
+# Does NOT hard-stop primary gpt-6-luna (DEF-07; main had no Coach dollar cap).
 SESSION_COST_LIMIT_USD = getattr(config, "SESSION_COST_LIMIT_USD", 0.05)
 
 
@@ -52,9 +53,6 @@ class CoachAI:
     def _record_spend(self, session_id: str, cost_usd: float) -> None:
         if cost_usd and cost_usd > 0:
             self._session_spend_usd[session_id] = self._session_spent(session_id) + float(cost_usd)
-
-    def _over_session_cap(self, session_id: str) -> bool:
-        return self._session_spent(session_id) >= SESSION_COST_LIMIT_USD
 
     def get_welcome_message(self, category: Optional[str] = None) -> str:
         """Generate welcome message"""
@@ -126,11 +124,11 @@ If you're in immediate danger, please call emergency services right away. Your l
         """Get response from OpenAI API — never silently falls back to demo."""
         if not self.client:
             return SERVICE_UNAVAILABLE_MESSAGE
-        if self._over_session_cap(session.id):
-            return SERVICE_UNAVAILABLE_MESSAGE
 
         try:
             messages = self._build_message_history(session)
+            # remaining_budget gates terra FALLBACK only — primary luna is uncapped
+            # (matches main: rate limit + MAX_TOKENS only; DEF-07)
             result = chat_completion(
                 self.client,
                 messages,
@@ -260,9 +258,6 @@ If you're in immediate danger, please call emergency services right away. Your l
             if not self.demo_mode and not self.client:
                 return None
             return self._generate_demo_action_plan(session, user_input)
-
-        if self._over_session_cap(session.id):
-            return None
 
         try:
             conversation_summary = "\n".join([

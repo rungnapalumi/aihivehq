@@ -29,7 +29,10 @@ class Config:
     # max_completion_tokens sent to the API (legacy env name MAX_TOKENS preserved)
     MAX_TOKENS: int = int(os.getenv("MAX_TOKENS", "2000"))
     TEMPERATURE: float = float(os.getenv("TEMPERATURE", "0.7"))
-    # Per-session OpenAI spend ceiling (USD). Same as Developer/Finance; do not raise.
+    # Spend-tracking reference for terra FALLBACK gating (USD).
+    # Developer/Finance also hard-stop primary at this ceiling (existed on main).
+    # Coach/Tutor use it only to compute remaining_budget for fallback — not to
+    # hard-stop primary luna (DEF-07). Do not raise without CEO approval.
     SESSION_COST_LIMIT_USD: float = float(os.getenv("SESSION_COST_LIMIT_USD", "0.05"))
 
     # Feature Flags

@@ -15,7 +15,8 @@ from aihive_coach.openai_helper import (
 from tutor.models import StudySession
 from typing import Dict, Tuple, List
 
-# Same per-session ceiling as Developer/Finance/Coach ($0.05). Do not raise.
+# Tracking ceiling for terra FALLBACK gating only ($0.05, same as Dev/Finance).
+# Does NOT hard-stop primary gpt-6-luna (DEF-07; main had no Tutor dollar cap).
 SESSION_COST_LIMIT_USD = getattr(config, "SESSION_COST_LIMIT_USD", 0.05)
 
 
@@ -43,9 +44,6 @@ class TutorAI:
     def _record_spend(self, session_id: str, cost_usd: float) -> None:
         if cost_usd and cost_usd > 0:
             self._session_spend_usd[session_id] = self._session_spent(session_id) + float(cost_usd)
-
-    def _over_session_cap(self, session_id: str) -> bool:
-        return self._session_spent(session_id) >= SESSION_COST_LIMIT_USD
 
     def start_lesson(self, session: StudySession) -> str:
         """Generate the first explanation chunk and question"""
@@ -191,8 +189,8 @@ Great job on completing this study session! 🎉"""
     ) -> str:
         if not self.client:
             raise ServiceUnavailableError(reason="openai_client_missing")
-        if self._over_session_cap(session.id):
-            raise ServiceUnavailableError(reason="session_cost_cap_reached")
+        # remaining_budget gates terra FALLBACK only — primary luna is uncapped
+        # (matches main: no Coach/Tutor dollar hard-stop; DEF-07)
         result = chat_completion(
             self.client,
             messages,

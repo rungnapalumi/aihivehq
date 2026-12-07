@@ -376,7 +376,7 @@ def test_coach_action_plan_summary(coach_real):
 
 
 def test_coach_passes_remaining_budget_and_blocks_terra_when_cap_low(coach_real):
-    """DEF-01: Coach gates terra fallback with session remaining budget ($0.05 cap)."""
+    """DEF-01: Coach gates terra FALLBACK with session remaining budget ($0.05 tracking)."""
     from coach_ai import SESSION_COST_LIMIT_USD
     from openai_helper import FALLBACK_MIN_BUDGET_USD
 
@@ -393,6 +393,23 @@ def test_coach_passes_remaining_budget_and_blocks_terra_when_cap_low(coach_real)
     response = asyncio.run(coach.get_response(session, "Help me plan my week"))
     assert "temporarily unavailable" in response.lower()
     assert client.chat.completions.create.call_count == 1  # no terra call
+
+
+def test_coach_primary_luna_continues_past_session_spend_cap(coach_real):
+    """DEF-07: primary gpt-6-luna must NOT hard-stop when spend >= $0.05."""
+    from coach_ai import SESSION_COST_LIMIT_USD
+
+    coach, client = coach_real
+    session = CoachingSession(user_id="u1")
+    coach._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD + 0.01
+    response = asyncio.run(
+        coach.get_response(session, "Continue coaching past the tracking ceiling")
+    )
+    assert "temporarily unavailable" not in response.lower()
+    assert client.chat.completions.create.call_count == 1
+    assert client.chat.completions.create.call_args.kwargs["model"] == "gpt-6-luna"
+    # Spend still accumulates for fallback gating
+    assert coach._session_spent(session.id) > SESSION_COST_LIMIT_USD
 
 
 def test_coach_action_plan_failure_returns_none_not_error_draft(coach_real):
@@ -474,7 +491,7 @@ def test_tutor_api_failure_no_demo(monkeypatch):
 
 
 def test_tutor_blocks_terra_fallback_when_session_cap_low(monkeypatch):
-    """DEF-01: Tutor passes remaining budget; terra blocked near $0.05 cap."""
+    """DEF-01: Tutor passes remaining budget; terra FALLBACK blocked near $0.05."""
     from tutor.tutor_ai import TutorAI, SESSION_COST_LIMIT_USD
     from tutor.models import StudySession
     from openai_helper import FALLBACK_MIN_BUDGET_USD
@@ -494,6 +511,28 @@ def test_tutor_blocks_terra_fallback_when_session_cap_low(monkeypatch):
     text = ai.start_lesson(session)
     assert "temporarily unavailable" in text.lower()
     assert client.chat.completions.create.call_count == 1
+
+
+def test_tutor_primary_luna_continues_past_session_spend_cap(monkeypatch):
+    """DEF-07: Tutor primary luna continues when spend >= $0.05."""
+    from tutor.tutor_ai import TutorAI, SESSION_COST_LIMIT_USD
+    from tutor.models import StudySession
+
+    client = _client_returning(
+        "Let's continue.\n\n**Check:** What is one step?",
+        prompt_tokens=40,
+        completion_tokens=20,
+    )
+    ai = TutorAI()
+    ai.is_demo = False
+    ai.client = client
+    session = StudySession(user_id="t1", topic="Algebra", level="Beginner")
+    ai._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD + 0.01
+    text = ai.start_lesson(session)
+    assert "temporarily unavailable" not in text.lower()
+    assert client.chat.completions.create.call_count == 1
+    assert client.chat.completions.create.call_args.kwargs["model"] == "gpt-6-luna"
+    assert ai._session_spent(session.id) > SESSION_COST_LIMIT_USD
 
 
 def test_finance_answer_wires_session_cost_into_remaining(monkeypatch):
