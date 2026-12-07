@@ -12,6 +12,7 @@ from config import config
 from models import Message, CoachingSession, ActionPlan, APIUsageLog
 from prompts import COACH_SYSTEM_PROMPT, CATEGORY_PROMPTS
 from database import db
+from language_match import reply_language_instruction
 from openai_helper import (
     chat_completion,
     estimate_cost_usd,
@@ -243,6 +244,17 @@ If you're in immediate danger, please call emergency services right away. Your l
                     "role": msg.role,
                     "content": msg.content
                 })
+
+        # Mirror the latest user message language (crisis path never reaches here).
+        latest_user = next(
+            (m.content for m in reversed(session.messages) if m.role == "user"),
+            "",
+        )
+        if latest_user:
+            messages.insert(
+                1,
+                {"role": "system", "content": reply_language_instruction(latest_user)},
+            )
 
         return messages
 

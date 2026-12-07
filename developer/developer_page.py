@@ -8,6 +8,13 @@ import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from aihive_coach.config import config
+from aihive_coach.module_ui_state import (
+    DEVELOPER_COST_KEY,
+    DEVELOPER_RESULT_KEY,
+    apply_developer_spend,
+    isolate_active_module,
+    set_module_result,
+)
 from developer.developer_ai import (
     DeveloperAI,
     CostGuardExceeded,
@@ -44,16 +51,24 @@ def _get_ai() -> DeveloperAI:
 def _ensure_session_state():
     if "developer_history" not in st.session_state:
         st.session_state.developer_history = []
-    if "developer_session_cost_usd" not in st.session_state:
-        st.session_state.developer_session_cost_usd = 0.0
-    if "developer_last_result_md" not in st.session_state:
-        st.session_state.developer_last_result_md = None
+    if DEVELOPER_COST_KEY not in st.session_state:
+        st.session_state[DEVELOPER_COST_KEY] = 0.0
+    if DEVELOPER_RESULT_KEY not in st.session_state:
+        st.session_state[DEVELOPER_RESULT_KEY] = None
 
 
 def _add_history(entry: HistoryEntry):
     st.session_state.developer_history.insert(0, entry)
     # Cap history length for a lean session
     st.session_state.developer_history = st.session_state.developer_history[:30]
+
+
+def _record_success(result_md: str, cost_usd: float, history: HistoryEntry) -> None:
+    """Update namespaced spend + result, then rerun so the spend banner refreshes."""
+    apply_developer_spend(st.session_state, cost_usd)
+    set_module_result(st.session_state, "developer", result_md)
+    _add_history(history)
+    st.rerun()
 
 
 def _format_review(result: CodeReviewResult) -> str:
@@ -110,6 +125,8 @@ def _format_architecture(result: ArchitectureResult) -> str:
 def show_developer_page():
     """Main Developer Agent page."""
     _ensure_session_state()
+    # Drop Finance result markdown so it cannot cross-display on this page.
+    isolate_active_module(st.session_state, "developer")
     ai = _get_ai()
 
     st.title("🛠️ Developer Assistant")
@@ -120,9 +137,10 @@ def show_developer_page():
         st.subheader("Code review, debugging, and architecture guidance")
         st.success(f"✅ Real model active — {config.OPENAI_MODEL} (server-side key)")
 
+    spend = float(st.session_state.get(DEVELOPER_COST_KEY, 0.0) or 0.0)
     st.caption(
         "History is session-only in this browser tab. Nothing is saved to the shared database. "
-        f"Session estimated spend: ${st.session_state.developer_session_cost_usd:.6f} "
+        f"Session estimated spend: ${spend:.6f} "
         f"/ ${DEFAULT_SESSION_COST_LIMIT_USD:.2f} limit"
     )
 
@@ -139,10 +157,12 @@ def show_developer_page():
     with tab_history:
         _show_history()
 
-    if st.session_state.developer_last_result_md:
+    # Render Latest result exactly once (not also inline inside the submit handlers).
+    latest = st.session_state.get(DEVELOPER_RESULT_KEY)
+    if latest:
         st.markdown("---")
         st.markdown("## Latest result")
-        st.markdown(st.session_state.developer_last_result_md)
+        st.markdown(latest)
 
 
 def _show_code_review(ai: DeveloperAI):
@@ -167,22 +187,22 @@ def _show_code_review(ai: DeveloperAI):
                 result = ai.review_code(
                     code=code,
                     language=language,
-                    session_cost_usd=st.session_state.developer_session_cost_usd,
+                    session_cost_usd=float(
+                        st.session_state.get(DEVELOPER_COST_KEY, 0.0) or 0.0
+                    ),
                 )
-            st.session_state.developer_session_cost_usd += result.estimated_cost_usd
             md = _format_review(result)
-            st.session_state.developer_last_result_md = md
-            _add_history(
+            _record_success(
+                md,
+                result.estimated_cost_usd,
                 HistoryEntry(
                     feature="code_review",
                     title=f"Code review ({language})",
                     result_markdown=md,
                     estimated_cost_usd=result.estimated_cost_usd,
                     is_demo=result.is_demo,
-                )
+                ),
             )
-            st.success("Review complete.")
-            st.markdown(md)
         except CostGuardExceeded as e:
             st.error(
                 f"Session cost guard reached "
@@ -193,7 +213,9 @@ def _show_code_review(ai: DeveloperAI):
 def _show_debugging(ai: DeveloperAI):
     st.markdown("### Paste an error and related code")
     with st.form("developer_debugging"):
-        language = st.selectbox("Language", LANGUAGES, index=0, key="debug_lang")
+        language = st.selectbox(
+            "Language", LANGUAGES, index=0, key="developer_debug_lang"
+        )
         error_text = st.text_area(
             "Error / stack trace",
             height=140,
@@ -218,22 +240,22 @@ def _show_debugging(ai: DeveloperAI):
                     error_text=error_text,
                     code=code or "",
                     language=language,
-                    session_cost_usd=st.session_state.developer_session_cost_usd,
+                    session_cost_usd=float(
+                        st.session_state.get(DEVELOPER_COST_KEY, 0.0) or 0.0
+                    ),
                 )
-            st.session_state.developer_session_cost_usd += result.estimated_cost_usd
             md = _format_debug(result)
-            st.session_state.developer_last_result_md = md
-            _add_history(
+            _record_success(
+                md,
+                result.estimated_cost_usd,
                 HistoryEntry(
                     feature="debugging",
                     title=f"Debug ({language})",
                     result_markdown=md,
                     estimated_cost_usd=result.estimated_cost_usd,
                     is_demo=result.is_demo,
-                )
+                ),
             )
-            st.success("Diagnosis ready.")
-            st.markdown(md)
         except CostGuardExceeded as e:
             st.error(
                 f"Session cost guard reached "
@@ -265,22 +287,22 @@ def _show_architecture(ai: DeveloperAI):
             with st.spinner("Drafting architecture…"):
                 result = ai.architecture_help(
                     requirements=requirements,
-                    session_cost_usd=st.session_state.developer_session_cost_usd,
+                    session_cost_usd=float(
+                        st.session_state.get(DEVELOPER_COST_KEY, 0.0) or 0.0
+                    ),
                 )
-            st.session_state.developer_session_cost_usd += result.estimated_cost_usd
             md = _format_architecture(result)
-            st.session_state.developer_last_result_md = md
-            _add_history(
+            _record_success(
+                md,
+                result.estimated_cost_usd,
                 HistoryEntry(
                     feature="architecture",
                     title="Architecture suggestion",
                     result_markdown=md,
                     estimated_cost_usd=result.estimated_cost_usd,
                     is_demo=result.is_demo,
-                )
+                ),
             )
-            st.success("Architecture draft ready.")
-            st.markdown(md)
         except CostGuardExceeded as e:
             st.error(
                 f"Session cost guard reached "
