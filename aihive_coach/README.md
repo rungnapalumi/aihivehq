@@ -36,7 +36,7 @@ The coach is supportive but not flattering, insightful but not prescriptive, and
 
 ### Tech Stack
 - **Frontend**: Streamlit (Python)
-- **AI**: OpenAI API (GPT-4o-mini) with Demo Mode fallback
+- **AI**: OpenAI API (`gpt-6-luna`, fallback `gpt-6.1-terra`) with labelled Demo Mode when no API key / explicit opt-in
 - **Database**: SQLite (development)
 - **Data Models**: Pydantic
 - **ORM**: SQLAlchemy

@@ -223,14 +223,14 @@ def test_architecture_demo_neutral_costing(monkeypatch):
 # ---------------------------------------------------------------------------
 # Cost estimation + logging + guard
 # ---------------------------------------------------------------------------
-def test_estimate_cost_gpt4o_mini_pricing():
-    # 1M prompt tokens => $0.15; 1M completion => $0.60
-    cost = DeveloperAI.estimate_cost(1_000_000, 1_000_000)
-    assert abs(cost - 0.75) < 1e-6
+def test_estimate_cost_gpt6_luna_pricing(monkeypatch):
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_MODEL", "gpt-6-luna")
+    # 1M prompt => $0.10; 1M completion => $0.50
+    cost = DeveloperAI.estimate_cost(1_000_000, 1_000_000, model="gpt-6-luna")
+    assert abs(cost - 0.60) < 1e-6
 
-    # Small request
-    small = DeveloperAI.estimate_cost(1000, 500)
-    expected = 1000 * (0.15 / 1_000_000) + 500 * (0.60 / 1_000_000)
+    small = DeveloperAI.estimate_cost(1000, 500, model="gpt-6-luna")
+    expected = 1000 * (0.10 / 1_000_000) + 500 * (0.50 / 1_000_000)
     assert abs(small - expected) < 1e-9
 
 
@@ -273,12 +273,14 @@ def test_cost_guard_allows_under_limit(monkeypatch):
 
 
 def test_ai_path_records_estimated_cost(monkeypatch):
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_MODEL", "gpt-6-luna")
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_FALLBACK_MODEL", "gpt-6.1-terra")
     payload = '{"summary":"ok","issues":[]}'
     ai, _ = _make_ai_with_mock(
         monkeypatch, payload, prompt_tokens=200, completion_tokens=100
     )
     result = ai.review_code("x=1", "python")
-    expected = DeveloperAI.estimate_cost(200, 100)
+    expected = DeveloperAI.estimate_cost(200, 100, model="gpt-6-luna")
     assert abs(result.estimated_cost_usd - expected) < 1e-9
 
 

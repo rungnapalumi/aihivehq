@@ -1,6 +1,6 @@
 # AIHive Coach MVP Dependencies
 streamlit>=1.30.0
-openai>=1.0.0
+openai==1.109.1
 python-dotenv>=1.0.0
 pydantic>=2.0.0
 sqlalchemy>=2.0.0

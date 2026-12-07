@@ -23,14 +23,17 @@ class MessageCapturingClient:
         def __init__(self, parent):
             self.parent = parent
             
-        def create(self, model, messages, temperature, max_tokens, **kwargs):
+        def create(self, model, messages, temperature=None, max_tokens=None, **kwargs):
             """Capture messages and return mock response"""
-            # Store this call
+            # Normalize completion cap for capacity assertions (legacy or gpt-6 param)
+            token_cap = kwargs.get("max_completion_tokens", max_tokens)
             self.parent.captured_calls.append({
                 "model": model,
                 "messages": messages.copy(),  # Copy to preserve state
                 "temperature": temperature,
-                "max_tokens": max_tokens
+                "max_tokens": token_cap,
+                "max_completion_tokens": kwargs.get("max_completion_tokens"),
+                "reasoning_effort": kwargs.get("reasoning_effort"),
             })
             
             # Mock response

@@ -65,7 +65,7 @@ def show_finance_page():
         st.warning("⚠️ **Demo Mode** — Scripted responses (not AI-powered)")
     else:
         st.subheader("Personal budgeting and expense tracking")
-        st.success("✅ Money Coach active — educational explanations via GPT-4o-mini")
+        st.success(f"✅ Money Coach active — educational explanations via {config.OPENAI_MODEL}")
 
     # Visible educational disclaimer
     st.info(
@@ -310,7 +310,9 @@ def _show_money_coach():
 
         with st.spinner("Thinking..."):
             answer, cost_info = finance_ai.answer(
-                question, st.session_state.finance_qa_history[:-1]
+                question,
+                st.session_state.finance_qa_history[:-1],
+                session_cost_usd=st.session_state.finance_total_cost,
             )
 
         # Cost tracking (numbers only already logged inside finance_ai for real mode)

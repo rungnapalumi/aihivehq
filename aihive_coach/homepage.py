@@ -62,7 +62,7 @@ def show_homepage():
                 Personal development & goal-setting coach. GROW-inspired conversations, action plans, and progress tracking.
             </p>
             <p style='color: #94a3b8; font-size: 0.875rem; font-style: italic; margin-bottom: 1rem;'>
-                {"⚠️ Demo Mode: Scripted responses (not AI-powered). Real AI available when OpenAI API key is configured." if coach_status == "Demo" else "✓ Real AI coaching powered by GPT-4o-mini."}
+                {"⚠️ Demo Mode: Scripted responses (not AI-powered). Real AI available when OpenAI API key is configured." if coach_status == "Demo" else "✓ Real AI coaching powered by GPT-6 Luna."}
             </p>
         </div>
         """, unsafe_allow_html=True)
@@ -88,7 +88,7 @@ def show_homepage():
                 Study tutor that helps you understand topics step by step. Interactive lessons with check-for-understanding questions.
             </p>
             <p style='color: #94a3b8; font-size: 0.875rem; font-style: italic; margin-bottom: 1rem;'>
-                {"⚠️ Demo Mode: Scripted responses (not AI-powered). Real AI available when OpenAI API key is configured." if tutor_status == "Demo" else "✓ Real AI tutoring powered by GPT-4o-mini."}
+                {"⚠️ Demo Mode: Scripted responses (not AI-powered). Real AI available when OpenAI API key is configured." if tutor_status == "Demo" else "✓ Real AI tutoring powered by GPT-6 Luna."}
             </p>
         </div>
         """, unsafe_allow_html=True)
