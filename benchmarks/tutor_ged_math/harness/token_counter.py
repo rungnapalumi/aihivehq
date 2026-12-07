@@ -75,11 +75,13 @@ class TokenCountingWrapper:
             input_tokens = response.usage.prompt_tokens
             output_tokens = response.usage.completion_tokens
             
-            # Record this call
+            # Record this call (prefer max_completion_tokens for gpt-6 family)
+            token_cap = kwargs.get("max_completion_tokens", kwargs.get("max_tokens"))
             self.parent.calls.append({
                 "model": kwargs.get("model", "unknown"),
                 "temperature": kwargs.get("temperature", None),
-                "max_tokens": kwargs.get("max_tokens", None),
+                "max_tokens": token_cap,
+                "max_completion_tokens": kwargs.get("max_completion_tokens"),
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
                 "latency_ms": latency_ms,

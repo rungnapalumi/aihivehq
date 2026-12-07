@@ -41,9 +41,11 @@ class MockOpenAIClient:
         def __init__(self, parent):
             self.parent = parent
             
-        def create(self, model, messages, temperature, max_tokens, **kwargs):
+        def create(self, model, messages, temperature=None, max_tokens=None, **kwargs):
             """Mock completion with realistic token counts"""
             self.parent.call_count += 1
+            # Accept either legacy max_tokens or gpt-6 max_completion_tokens
+            token_cap = kwargs.get("max_completion_tokens", max_tokens) or 500
             
             # Calculate realistic token estimates
             # Count tokens in messages (rough: 1 token ≈ 0.75 words)
@@ -54,11 +56,14 @@ class MockOpenAIClient:
             word_count = len(total_text.split())
             prompt_tokens = int(word_count * 1.3)  # ~1.3 tokens per word
             
-            # Mock response length based on max_tokens
-            completion_tokens = min(50 + self.parent.call_count * 10, max_tokens or 500)
+            # Mock response length based on completion cap
+            completion_tokens = min(50 + self.parent.call_count * 10, token_cap)
             
             # Mock response
-            mock_response = f"[MOCK RESPONSE {self.parent.call_count}] This is a scripted response for testing. Temperature={temperature}, max_tokens={max_tokens}."
+            mock_response = (
+                f"[MOCK RESPONSE {self.parent.call_count}] This is a scripted response "
+                f"for testing. Temperature={temperature}, max_completion_tokens={token_cap}."
+            )
             
             class MockUsage:
                 def __init__(self, prompt_tokens, completion_tokens):
