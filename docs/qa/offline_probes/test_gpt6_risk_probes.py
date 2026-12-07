@@ -227,39 +227,72 @@ def test_helper_remaining_budget_gates_fallback_only_not_primary():
     assert client.chat.completions.create.call_count == 1
 
 
-def test_coach_over_session_cap_blocks_primary_luna(monkeypatch):
-    """
-    CEO policy probe: main had no Coach $ session cap. @900c50b,
-    _over_session_cap blocks PRIMARY replies once spend >= $0.05 — not terra-only.
-    """
+def test_coach_primary_continues_when_spend_over_tracking_ceiling(monkeypatch):
+    """DEF-07 @10adb41: Coach primary luna must continue when spend >= $0.05."""
     from coach_ai import SESSION_COST_LIMIT_USD
 
     client = MagicMock()
-    client.chat.completions.create.return_value = _mock_response("should not be called")
+    client.chat.completions.create.return_value = _mock_response(
+        "What matters most about continuing?", prompt_tokens=30, completion_tokens=20
+    )
     monkeypatch.setattr("coach_ai.db.save_session", lambda s: None)
+    monkeypatch.setattr("coach_ai.db.log_api_usage", lambda log: None)
     coach = CoachAI()
     coach.demo_mode = False
     coach.client = client
     session = CoachingSession(user_id="qa-primary-cap")
-    coach._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD
+    coach._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD + 0.01
     response = asyncio.run(coach.get_response(session, "อยากคุยต่ออีกสักข้อ"))
-    assert "temporarily unavailable" in response.lower() or "ไม่พร้อมใช้งาน" in response
-    client.chat.completions.create.assert_not_called()
+    assert "temporarily unavailable" not in response.lower()
+    assert client.chat.completions.create.call_count == 1
+    assert client.chat.completions.create.call_args.kwargs["model"] == "gpt-6-luna"
+    # remaining_budget for fallback may be 0, but primary still ran
+    assert coach._remaining_budget_usd(session.id) == 0.0 or coach._session_spent(
+        session.id
+    ) > SESSION_COST_LIMIT_USD
 
 
-def test_tutor_over_session_cap_blocks_primary(monkeypatch):
+def test_tutor_primary_continues_when_spend_over_tracking_ceiling(monkeypatch):
+    """DEF-07 @10adb41: Tutor primary luna continues past $0.05 tracking spend."""
     from tutor.tutor_ai import TutorAI, SESSION_COST_LIMIT_USD
     from tutor.models import StudySession
-    from openai_helper import SERVICE_UNAVAILABLE_MESSAGE
 
+    client = MagicMock()
+    client.chat.completions.create.return_value = _mock_response(
+        "Continue.\n\n**Check:** Next step?", prompt_tokens=40, completion_tokens=20
+    )
     ai = TutorAI()
     ai.is_demo = False
-    ai.client = MagicMock()
+    ai.client = client
     session = StudySession(user_id="qa-tutor-cap", topic="Algebra", level="Beginner")
-    ai._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD
+    ai._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD + 0.01
     text = ai.start_lesson(session)
-    assert text == SERVICE_UNAVAILABLE_MESSAGE
-    ai.client.chat.completions.create.assert_not_called()
+    assert "temporarily unavailable" not in text.lower()
+    assert client.chat.completions.create.call_count == 1
+    assert client.chat.completions.create.call_args.kwargs["model"] == "gpt-6-luna"
+
+
+def test_coach_terra_still_blocked_when_remaining_below_min(monkeypatch):
+    """Terra fallback remains gated after DEF-07 primary uncapping."""
+    from coach_ai import SESSION_COST_LIMIT_USD
+    from openai_helper import FALLBACK_MIN_BUDGET_USD, SERVICE_UNAVAILABLE_MESSAGE
+
+    unavailable = Exception("The model `gpt-6-luna` does not exist")
+    unavailable.status_code = 404
+    client = MagicMock()
+    client.chat.completions.create.side_effect = unavailable
+    monkeypatch.setattr("coach_ai.db.save_session", lambda s: None)
+    coach = CoachAI()
+    coach.demo_mode = False
+    coach.client = client
+    session = CoachingSession(user_id="qa-terra-gate")
+    coach._session_spend_usd[session.id] = SESSION_COST_LIMIT_USD - (
+        FALLBACK_MIN_BUDGET_USD - 0.001
+    )
+    response = asyncio.run(coach.get_response(session, "Need a reply"))
+    assert response == SERVICE_UNAVAILABLE_MESSAGE
+    assert client.chat.completions.create.call_count == 1
+    assert client.chat.completions.create.call_args.kwargs["model"] == "gpt-6-luna"
 
 
 def test_allowlist_surface():
