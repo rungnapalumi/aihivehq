@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Payment confirmed</h1>
+  <p>Order {{ order.external_order_id }} · {{ order.status.value }}</p>
+  {% if entitlement_id %}
+  <form method="post" action="/sessions/start/{{ entitlement_id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn" type="submit">Start coaching</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

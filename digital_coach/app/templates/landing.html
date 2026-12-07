@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ t('landing_title') }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ t('landing_title') }}</h1>
+  <p>{{ t('landing_subtitle') }}</p>
+  <p class="price">{{ t('price_label') }}</p>
+  <a class="btn" href="/modes">{{ t('select_mode') }}</a>
+</section>
+{% endblock %}

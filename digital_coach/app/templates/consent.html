@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Privacy & disclosures (DRAFT)</h1>
+  {% if request.query_params.get('error') %}<p class="error">Both privacy and AI disclosures are required.</p>{% endif %}
+  <p>Read <a href="/legal/privacy">DRAFT privacy notice</a> and <a href="/disclosures">AI disclosures</a>.</p>
+  <form method="post" action="/consent">
+    <label><input type="checkbox" name="privacy_ack" /> I acknowledge the DRAFT privacy notice.</label>
+    <label><input type="checkbox" name="ai_disclosure_ack" /> I understand this is AI (not human / not therapy / not ICF-certified coaching).</label>
+    <label><input type="checkbox" name="analytics_opt_in" /> Optional analytics cookies (GA4) — off by default.</label>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn" type="submit">Continue</button>
+  </form>
+</section>
+{% endblock %}

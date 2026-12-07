@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>PromptPay payment</h1>
+  <p>Order {{ order.external_order_id }} · THB {{ order.amount_satang // 100 }}</p>
+  {% if order.promptpay_qr_uri %}
+  <img class="qr" src="{{ order.promptpay_qr_uri }}" alt="PromptPay QR for this order" />
+  {% endif %}
+  <p id="status">Status: {{ order.status.value }} (polling…)</p>
+  {% if allow_payment_simulation %}
+  <form method="post" action="/payments/promptpay/{{ order.id }}/simulate">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn btn-secondary" type="submit">Simulate PromptPay success (mock only)</button>
+  </form>
+  {% endif %}
+</section>
+<script>
+  async function poll() {
+    const r = await fetch('/payments/status/{{ order.id }}');
+    const j = await r.json();
+    document.getElementById('status').textContent = 'Status: ' + j.status;
+    if (j.status === 'successful') window.location.href = '/payments/confirmation/{{ order.id }}';
+  }
+  setInterval(poll, 4000); poll();
+</script>
+{% endblock %}

@@ -20,20 +20,11 @@ SCREENSHOT_DIR = "/tmp"
 
 @pytest.fixture
 def fake_openai_key(monkeypatch):
-    """
-    Install a fake API key so tests never skip for a missing real key.
-    Also clears any demo-forcing env so is_demo_mode() sees the fake key.
-    """
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake-key-not-real")
-    monkeypatch.setattr(
-        "aihive_coach.config.Config.OPENAI_API_KEY",
-        "sk-test-fake-key-not-real",
-    )
-    monkeypatch.setattr(
-        "aihive_coach.config.config.OPENAI_API_KEY",
-        "sk-test-fake-key-not-real",
-    )
-    return "sk-test-fake-key-not-real"
+    """Force demo mode: no real provider keys in the environment."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr("aihive_coach.config.Config.OPENAI_API_KEY", None)
+    monkeypatch.setattr("aihive_coach.config.config.OPENAI_API_KEY", None)
+    return None
 
 
 @pytest.fixture

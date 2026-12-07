@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ t('select_mode') }}</h1>
+<div class="grid">
+  {% for mode in modes %}
+  <article class="card">
+    <h2>{{ mode.name_th if locale.startswith('th') else mode.name_en }}</h2>
+    <p>{{ mode.description_th if locale.startswith('th') else mode.description_en }}</p>
+    {% if user %}
+    <a class="btn" href="/payments/checkout/{{ mode.slug }}">{{ t('checkout') }}</a>
+    {% else %}
+    <a class="btn btn-secondary" href="/sign-in">{{ t('sign_in') }}</a>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

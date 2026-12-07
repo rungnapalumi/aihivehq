@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>{{ t('generate_summary') }}</h1>
+  {% if summary %}
+  <h2>Key insights</h2>
+  <ul>{% for item in summary.get('key_insights', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h2>Goals</h2>
+  <ul>{% for item in summary.get('user_goals', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h2>Action plan</h2>
+  <ul>{% for item in summary.get('action_plan', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+  <h2>Next steps</h2>
+  <ul>{% for item in summary.get('next_steps', []) %}<li>{{ item }}</li>{% endfor %}</ul>
+  <a class="btn" href="/coach/{{ session.id }}/feedback">Leave feedback</a>
+  {% else %}
+  <p>Summary not available yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

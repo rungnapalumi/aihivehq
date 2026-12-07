@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h1>Coaching session</h1>
+  {% if error_message %}<div class="error">{{ error_message }}</div>{% endif %}
+  <p>{{ t('messages_remaining') }}: <strong>{{ remaining }}</strong></p>
+  {% if low_notice %}<p class="notice">{{ t('low_balance_notice') }}</p>{% endif %}
+  {% for m in session.messages %}
+    {% if m.user_text %}<div class="message user">{{ m.user_text }}</div>{% endif %}
+    {% if m.assistant_text %}<div class="message assistant">{{ m.assistant_text }}</div>{% endif %}
+  {% endfor %}
+  <form method="post" action="/coach/{{ session.id }}/message">
+    <textarea name="text" rows="3" required maxlength="1200"></textarea>
+    <input type="hidden" name="idempotency_key" value="{{ session.id }}-{{ session.messages|length + 1 }}" />
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn" type="submit">Send</button>
+  </form>
+  <form method="post" action="/coach/{{ session.id }}/finish" style="margin-top:1rem;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <button class="btn btn-secondary" type="submit">{{ t('finish_early') }}</button>
+  </form>
+</section>
+{% endblock %}

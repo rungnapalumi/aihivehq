@@ -1,0 +1,18 @@
+title = "AIHiveHQ gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "narrow exemptions only"
+paths = [
+  '''(?i)\.gitleaks\.toml$''',
+  '''(?i)docs/stage27/DEV_REPORT\.md$''',
+]
+regexes = [
+  '''skey_test_QAFAKE''',
+  '''skey_live_QAFAKE''',
+  '''qa-fake-openai-key-not-real''',
+  '''qa-stage27-synthetic-secret-key''',
+  '''cafebabe:deadbeef''',
+]
