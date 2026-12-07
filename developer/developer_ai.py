@@ -1,8 +1,8 @@
 """
 AIHive Developer Agent — AI logic
-Real OpenAI (gpt-4o-mini) when a key is present; scripted demo otherwise.
+Real OpenAI (gpt-6-luna / gpt-6.1-terra) when a key is present; scripted demo otherwise.
 Includes per-call estimated cost logging (numbers only) and helpers for a
-per-session cost guard.
+per-session cost guard. API failures return transparent errors (no silent demo).
 """
 import json
 import logging
@@ -13,6 +13,12 @@ from typing import Optional, Tuple, List
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from aihive_coach.config import config
+from aihive_coach.openai_helper import (
+    chat_completion,
+    estimate_cost_usd,
+    ServiceUnavailableError,
+    SERVICE_UNAVAILABLE_MESSAGE,
+)
 from developer.models import (
     CodeReviewResult,
     ReviewIssue,
@@ -20,11 +26,7 @@ from developer.models import (
     ArchitectureResult,
 )
 
-# gpt-4o-mini: $0.15 / $0.60 per 1M tokens
-PROMPT_COST_PER_TOKEN = 0.15 / 1_000_000
-COMPLETION_COST_PER_TOKEN = 0.60 / 1_000_000
-
-# Default per-session spend ceiling (USD). UI/tests can override.
+# Default per-session spend ceiling (USD). UI/tests can override. Do not raise.
 DEFAULT_SESSION_COST_LIMIT_USD = 0.05
 
 logger = logging.getLogger("developer_ai")
@@ -60,20 +62,23 @@ class DeveloperAI:
                 import openai
                 self.client = openai.OpenAI(api_key=config.OPENAI_API_KEY)
             except Exception:
-                self.is_demo = True
                 self.client = None
 
     # ------------------------------------------------------------------
     # Cost helpers
     # ------------------------------------------------------------------
     @staticmethod
-    def estimate_cost(prompt_tokens: int, completion_tokens: int) -> float:
-        """Estimate USD cost for gpt-4o-mini from token counts."""
-        cost = (
-            prompt_tokens * PROMPT_COST_PER_TOKEN
-            + completion_tokens * COMPLETION_COST_PER_TOKEN
+    def estimate_cost(
+        prompt_tokens: int,
+        completion_tokens: int,
+        model: Optional[str] = None,
+    ) -> float:
+        """Estimate USD cost from shared per-model pricing table."""
+        return estimate_cost_usd(
+            model or config.OPENAI_MODEL,
+            prompt_tokens,
+            completion_tokens,
         )
-        return round(cost, 8)
 
     @staticmethod
     def log_estimated_cost(
@@ -81,18 +86,21 @@ class DeveloperAI:
         completion_tokens: int,
         estimated_cost_usd: float,
         feature: str,
+        model: Optional[str] = None,
+        fallback_reason: Optional[str] = None,
     ) -> None:
         """Log numeric cost fields only — never keys, prompts, or code."""
         if not config.LOG_API_USAGE:
             return
-        # Numbers only; no secrets, no user content.
         logger.info(
-            "developer_cost feature=%s prompt_tokens=%d completion_tokens=%d "
-            "estimated_cost_usd=%.8f",
+            "developer_cost feature=%s model=%s prompt_tokens=%d completion_tokens=%d "
+            "estimated_cost_usd=%.8f fallback_reason=%s",
             feature,
+            model or config.OPENAI_MODEL,
             prompt_tokens,
             completion_tokens,
             estimated_cost_usd,
+            fallback_reason or "-",
         )
 
     @staticmethod
@@ -115,9 +123,12 @@ class DeveloperAI:
         cost_limit_usd: float = DEFAULT_SESSION_COST_LIMIT_USD,
     ) -> CodeReviewResult:
         self.check_cost_guard(session_cost_usd, cost_limit_usd)
-        if self.is_demo or not self.client:
+        if self.is_demo:
             return self._demo_review(code, language)
-        return self._ai_review(code, language)
+        if not self.client:
+            return self._unavailable_review()
+        remaining = max(0.0, cost_limit_usd - session_cost_usd)
+        return self._ai_review(code, language, remaining_budget_usd=remaining)
 
     def debug_help(
         self,
@@ -128,9 +139,14 @@ class DeveloperAI:
         cost_limit_usd: float = DEFAULT_SESSION_COST_LIMIT_USD,
     ) -> DebugResult:
         self.check_cost_guard(session_cost_usd, cost_limit_usd)
-        if self.is_demo or not self.client:
+        if self.is_demo:
             return self._demo_debug(error_text, code, language)
-        return self._ai_debug(error_text, code, language)
+        if not self.client:
+            return self._unavailable_debug()
+        remaining = max(0.0, cost_limit_usd - session_cost_usd)
+        return self._ai_debug(
+            error_text, code, language, remaining_budget_usd=remaining
+        )
 
     def architecture_help(
         self,
@@ -139,32 +155,87 @@ class DeveloperAI:
         cost_limit_usd: float = DEFAULT_SESSION_COST_LIMIT_USD,
     ) -> ArchitectureResult:
         self.check_cost_guard(session_cost_usd, cost_limit_usd)
-        if self.is_demo or not self.client:
+        if self.is_demo:
             return self._demo_architecture(requirements)
-        return self._ai_architecture(requirements)
+        if not self.client:
+            return self._unavailable_architecture()
+        remaining = max(0.0, cost_limit_usd - session_cost_usd)
+        return self._ai_architecture(
+            requirements, remaining_budget_usd=remaining
+        )
 
     # ------------------------------------------------------------------
     # OpenAI calls
     # ------------------------------------------------------------------
-    def _chat(self, system: str, user: str, feature: str) -> Tuple[str, float]:
-        response = self.client.chat.completions.create(
-            model=config.OPENAI_MODEL,
-            messages=[
+    def _chat(
+        self,
+        system: str,
+        user: str,
+        feature: str,
+        *,
+        remaining_budget_usd: Optional[float] = None,
+    ) -> Tuple[str, float]:
+        if not self.client:
+            raise ServiceUnavailableError(reason="openai_client_missing")
+        result = chat_completion(
+            self.client,
+            [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
+            max_completion_tokens=min(config.MAX_TOKENS, 1500),
             temperature=0.3,
-            max_tokens=min(config.MAX_TOKENS, 1500),
+            reasoning_effort=config.OPENAI_REASONING_EFFORT,
+            timeout=config.OPENAI_TIMEOUT_SECONDS,
+            max_retries=config.OPENAI_MAX_RETRIES,
+            remaining_budget_usd=remaining_budget_usd,
+            feature=feature,
+            fx_rate=config.FX_THB_PER_USD,
         )
-        text = (response.choices[0].message.content or "").strip()
-        usage = response.usage
-        prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
-        completion_tokens = getattr(usage, "completion_tokens", 0) or 0
-        cost = self.estimate_cost(prompt_tokens, completion_tokens)
-        self.log_estimated_cost(prompt_tokens, completion_tokens, cost, feature)
-        return text, cost
+        self.log_estimated_cost(
+            result.prompt_tokens,
+            result.completion_tokens,
+            result.estimated_cost_usd,
+            feature,
+            model=result.model,
+            fallback_reason=result.fallback_reason,
+        )
+        return result.content, result.estimated_cost_usd
 
-    def _ai_review(self, code: str, language: str) -> CodeReviewResult:
+    def _unavailable_review(self) -> CodeReviewResult:
+        return CodeReviewResult(
+            issues=[],
+            summary=SERVICE_UNAVAILABLE_MESSAGE,
+            is_demo=False,
+            estimated_cost_usd=0.0,
+        )
+
+    def _unavailable_debug(self) -> DebugResult:
+        return DebugResult(
+            likely_cause=SERVICE_UNAVAILABLE_MESSAGE,
+            verification_steps=["Please try again in a moment."],
+            suggested_fix="",
+            is_demo=False,
+            estimated_cost_usd=0.0,
+        )
+
+    def _unavailable_architecture(self) -> ArchitectureResult:
+        return ArchitectureResult(
+            components=[],
+            data_approach=SERVICE_UNAVAILABLE_MESSAGE,
+            hosting_options=[],
+            trade_offs="",
+            is_demo=False,
+            estimated_cost_usd=0.0,
+        )
+
+    def _ai_review(
+        self,
+        code: str,
+        language: str,
+        *,
+        remaining_budget_usd: Optional[float] = None,
+    ) -> CodeReviewResult:
         system = (
             "You are AIHive Developer Agent. Review the pasted code for bugs, "
             "security issues, and readability. Respond ONLY with valid JSON:\n"
@@ -174,7 +245,9 @@ class DeveloperAI:
         )
         user = f"Language: {language}\n\n```{language}\n{code}\n```"
         try:
-            text, cost = self._chat(system, user, "code_review")
+            text, cost = self._chat(
+                system, user, "code_review", remaining_budget_usd=remaining_budget_usd
+            )
             data = self._parse_json(text)
             issues = [
                 ReviewIssue(
@@ -192,11 +265,18 @@ class DeveloperAI:
                 is_demo=False,
                 estimated_cost_usd=cost,
             )
+        except ServiceUnavailableError:
+            return self._unavailable_review()
         except Exception:
-            return self._demo_review(code, language)
+            return self._unavailable_review()
 
     def _ai_debug(
-        self, error_text: str, code: str, language: str
+        self,
+        error_text: str,
+        code: str,
+        language: str,
+        *,
+        remaining_budget_usd: Optional[float] = None,
     ) -> DebugResult:
         system = (
             "You are AIHive Developer Agent. Diagnose the error. Respond ONLY "
@@ -209,7 +289,9 @@ class DeveloperAI:
             f"Code:\n```{language}\n{code}\n```"
         )
         try:
-            text, cost = self._chat(system, user, "debugging")
+            text, cost = self._chat(
+                system, user, "debugging", remaining_budget_usd=remaining_budget_usd
+            )
             data = self._parse_json(text)
             steps = data.get("verification_steps") or []
             if isinstance(steps, str):
@@ -221,10 +303,17 @@ class DeveloperAI:
                 is_demo=False,
                 estimated_cost_usd=cost,
             )
+        except ServiceUnavailableError:
+            return self._unavailable_debug()
         except Exception:
-            return self._demo_debug(error_text, code, language)
+            return self._unavailable_debug()
 
-    def _ai_architecture(self, requirements: str) -> ArchitectureResult:
+    def _ai_architecture(
+        self,
+        requirements: str,
+        *,
+        remaining_budget_usd: Optional[float] = None,
+    ) -> ArchitectureResult:
         system = (
             "You are AIHive Developer Agent. Suggest a simple architecture. "
             "Never present paid services as required; mention cost implications "
@@ -235,7 +324,9 @@ class DeveloperAI:
         )
         user = f"App idea / requirements:\n{requirements}"
         try:
-            text, cost = self._chat(system, user, "architecture")
+            text, cost = self._chat(
+                system, user, "architecture", remaining_budget_usd=remaining_budget_usd
+            )
             data = self._parse_json(text)
             components = data.get("components") or []
             hosting = data.get("hosting_options") or []
@@ -251,8 +342,10 @@ class DeveloperAI:
                 is_demo=False,
                 estimated_cost_usd=cost,
             )
+        except ServiceUnavailableError:
+            return self._unavailable_architecture()
         except Exception:
-            return self._demo_architecture(requirements)
+            return self._unavailable_architecture()
 
     @staticmethod
     def _parse_json(text: str) -> dict:

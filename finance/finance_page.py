@@ -65,7 +65,7 @@ def show_finance_page():
         st.warning("⚠️ **Demo Mode** — Scripted responses (not AI-powered)")
     else:
         st.subheader("Personal budgeting and expense tracking")
-        st.success("✅ Money Coach active — educational explanations via GPT-4o-mini")
+        st.success(f"✅ Money Coach active — educational explanations via {config.OPENAI_MODEL}")
 
     # Visible educational disclaimer
     st.info(

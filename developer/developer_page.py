@@ -118,7 +118,7 @@ def show_developer_page():
         st.warning(f"⚠️ **{DEMO_LABEL}**")
     else:
         st.subheader("Code review, debugging, and architecture guidance")
-        st.success("✅ Real model active — gpt-4o-mini (server-side key)")
+        st.success(f"✅ Real model active — {config.OPENAI_MODEL} (server-side key)")
 
     st.caption(
         "History is session-only in this browser tab. Nothing is saved to the shared database. "

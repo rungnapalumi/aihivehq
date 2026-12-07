@@ -1,21 +1,24 @@
 """
 AIHive Finance Assistant — Money Coach Q&A
 Educational budgeting/saving-habits explanations with strict guardrails.
-Uses gpt-4o-mini when an API key is present; otherwise demo scripted replies.
+Uses gpt-6-luna when an API key is present; otherwise labelled demo scripted replies.
+API failures return transparent TH/EN errors (no silent demo fallback).
 """
 import sys
 import os
 import re
-from typing import Tuple
+from typing import Optional, Tuple
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from aihive_coach.config import config
+from aihive_coach.openai_helper import (
+    chat_completion,
+    estimate_cost_usd,
+    ServiceUnavailableError,
+    SERVICE_UNAVAILABLE_MESSAGE,
+)
 
-# gpt-4o-mini pricing: $0.15 / $0.60 per 1M tokens
-INPUT_PRICE_PER_1M = 0.15
-OUTPUT_PRICE_PER_1M = 0.60
-
-# Per-session cost guard (USD)
+# Per-session cost guard (USD) — do not raise
 SESSION_COST_LIMIT_USD = 0.05
 MAX_QA_TURNS = 30
 
@@ -89,8 +92,8 @@ class FinanceAI:
             try:
                 import openai
                 self.client = openai.OpenAI(api_key=config.OPENAI_API_KEY)
-            except ImportError:
-                self.is_demo = True
+            except Exception:
+                self.client = None
 
     def is_forbidden(self, text: str) -> bool:
         """Keyword pre-check for investment/product/tax/legal questions."""
@@ -100,15 +103,27 @@ class FinanceAI:
                 return True
         return False
 
-    def estimate_cost(self, input_tokens: int, output_tokens: int) -> float:
-        """Estimate USD cost for gpt-4o-mini ($0.15/$0.60 per 1M tokens)."""
-        cost = (
-            (input_tokens / 1_000_000.0) * INPUT_PRICE_PER_1M
-            + (output_tokens / 1_000_000.0) * OUTPUT_PRICE_PER_1M
+    def estimate_cost(
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        model: Optional[str] = None,
+    ) -> float:
+        """Estimate USD cost from shared per-model pricing table."""
+        return estimate_cost_usd(
+            model or config.OPENAI_MODEL,
+            input_tokens,
+            output_tokens,
         )
-        return round(cost, 6)
 
-    def answer(self, question: str, history: list = None) -> Tuple[str, dict]:
+    def answer(
+        self,
+        question: str,
+        history: list = None,
+        *,
+        session_cost_usd: float = 0.0,
+        cost_limit_usd: float = SESSION_COST_LIMIT_USD,
+    ) -> Tuple[str, dict]:
         """
         Answer a budgeting/saving question.
         Returns: (response_text, cost_info)
@@ -125,10 +140,14 @@ class FinanceAI:
 
         if self.is_demo:
             return self._demo_answer(question)
-        return self._ai_answer(question, history)
+        return self._ai_answer(
+            question,
+            history,
+            remaining_budget_usd=max(0.0, cost_limit_usd - session_cost_usd),
+        )
 
     def _demo_answer(self, question: str) -> Tuple[str, dict]:
-        """Scripted educational responses for demo mode."""
+        """Scripted educational responses for labelled demo mode."""
         q = question.lower()
 
         if any(w in q for w in ["50/30/20", "50-30-20", "fifty thirty"]):
@@ -183,37 +202,58 @@ class FinanceAI:
         }
         return (response, cost_info)
 
-    def _ai_answer(self, question: str, history: list) -> Tuple[str, dict]:
-        """Real AI mode using gpt-4o-mini."""
+    def _ai_answer(
+        self,
+        question: str,
+        history: list,
+        *,
+        remaining_budget_usd: Optional[float] = None,
+    ) -> Tuple[str, dict]:
+        """Real AI mode using shared gpt-6 helper."""
+        if not self.client:
+            return (
+                SERVICE_UNAVAILABLE_MESSAGE,
+                {"model": "unavailable", "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
+            )
+
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         for msg in history[-10:]:
             messages.append({"role": msg["role"], "content": msg["content"]})
         messages.append({"role": "user", "content": question})
 
-        response = self.client.chat.completions.create(
-            model=config.OPENAI_MODEL,
-            messages=messages,
-            temperature=0.6,
-            max_tokens=500,
-        )
-
-        text = response.choices[0].message.content.strip()
-        input_tokens = response.usage.prompt_tokens
-        output_tokens = response.usage.completion_tokens
-        cost_usd = self.estimate_cost(input_tokens, output_tokens)
+        try:
+            result = chat_completion(
+                self.client,
+                messages,
+                max_completion_tokens=500,
+                temperature=0.6,
+                reasoning_effort=config.OPENAI_REASONING_EFFORT,
+                timeout=config.OPENAI_TIMEOUT_SECONDS,
+                max_retries=config.OPENAI_MAX_RETRIES,
+                remaining_budget_usd=remaining_budget_usd,
+                feature="finance_qa",
+                fx_rate=config.FX_THB_PER_USD,
+            )
+        except ServiceUnavailableError:
+            return (
+                SERVICE_UNAVAILABLE_MESSAGE,
+                {"model": "unavailable", "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
+            )
 
         cost_info = {
-            "model": config.OPENAI_MODEL,
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "cost_usd": cost_usd,
+            "model": result.model,
+            "input_tokens": result.prompt_tokens,
+            "output_tokens": result.completion_tokens,
+            "cost_usd": result.estimated_cost_usd,
+            "fallback_reason": result.fallback_reason,
         }
         # Log numbers only — never log the API key or message content
         print(
             f"[COST] Finance LLM: model={cost_info['model']} "
-            f"in={input_tokens} out={output_tokens} usd={cost_usd}"
+            f"in={result.prompt_tokens} out={result.completion_tokens} "
+            f"usd={result.estimated_cost_usd} fallback_reason={result.fallback_reason or '-'}"
         )
-        return (text, cost_info)
+        return (result.content, cost_info)
 
 
 # Global instance

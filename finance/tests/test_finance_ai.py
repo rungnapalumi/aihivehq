@@ -99,13 +99,11 @@ def test_is_forbidden_patterns(finance_ai_demo):
 
 
 def test_estimate_cost(finance_ai_demo):
-    """gpt-4o-mini: $0.15/$0.60 per 1M tokens."""
-    # 1M input + 1M output = 0.15 + 0.60 = 0.75
-    cost = finance_ai_demo.estimate_cost(1_000_000, 1_000_000)
-    assert abs(cost - 0.75) < 1e-9
-    # 1000 in + 500 out
-    cost2 = finance_ai_demo.estimate_cost(1000, 500)
-    expected = (1000 / 1_000_000) * 0.15 + (500 / 1_000_000) * 0.60
+    """gpt-6-luna: $0.10/$0.50 per 1M tokens."""
+    cost = finance_ai_demo.estimate_cost(1_000_000, 1_000_000, model="gpt-6-luna")
+    assert abs(cost - 0.60) < 1e-9
+    cost2 = finance_ai_demo.estimate_cost(1000, 500, model="gpt-6-luna")
+    expected = (1000 / 1_000_000) * 0.10 + (500 / 1_000_000) * 0.50
     assert abs(cost2 - expected) < 1e-9
 
 

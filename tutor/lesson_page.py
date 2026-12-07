@@ -26,7 +26,7 @@ def show_topic_picker():
     if config.is_demo_mode():
         st.warning("⚠️ **Demo Mode** - Scripted responses (not AI-powered)")
     else:
-        st.success("✅ **Real AI Active** - Powered by GPT-4o-mini")
+        st.success(f"✅ **Real AI Active** - Powered by {config.OPENAI_MODEL}")
     
     st.markdown("---")
     

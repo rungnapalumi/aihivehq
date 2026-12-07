@@ -133,17 +133,16 @@ def test_action_plan_with_user_overrides(coach, test_session):
 
 
 def test_cost_estimation(coach):
-    """Test API cost estimation"""
+    """Test API cost estimation for gpt-6-luna"""
     cost = coach._estimate_cost(
-        prompt_tokens=1000,
-        completion_tokens=500,
-        model="gpt-4o-mini"
+        prompt_tokens=1_000_000,
+        completion_tokens=1_000_000,
+        model="gpt-6-luna"
     )
-    
-    # gpt-4o-mini: $0.00015/1K input, $0.0006/1K output
-    expected = (1000 * 0.00015 / 1000) + (500 * 0.0006 / 1000)
-    
-    assert abs(cost - expected) < 0.000001
+
+    # gpt-6-luna: $0.10 / $0.50 per 1M tokens
+    expected = 0.10 + 0.50
+    assert abs(cost - expected) < 1e-9
 
 
 def test_parse_action_plan_text(coach):
