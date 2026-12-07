@@ -4,8 +4,8 @@
 |---|---|
 | Criteria lock | `docs/qa/gpt6-luna-migration-acceptance.md` on `qa/gpt6-luna-acceptance` |
 | Implementation branch | `chore/gpt6-luna-migration` |
-| **Reviewed SHA** | **`ae5201d1c2ef55dff46636e1a290cb5abcfc66d2`** (`ae5201d`) |
-| Prior tip also inspected | `a122f7c` (superseded; do not treat as review head) |
+| **Reviewed SHA** | **`900c50b0e0406e465874bf850f5982f13008b6c1`** (`900c50b`) |
+| Prior tips inspected | `a122f7c`, `ae5201d` (superseded) |
 | Draft PR | [#26](https://github.com/rungnapalumi/aihivehq/pull/26) |
 | Base | `main` @ `c68f1a3` |
 | Reviewer role | Independent QA (procedural: criteria locked before reading implementation) |
@@ -17,210 +17,175 @@
 
 ## 1. Executive verdict
 
-**NO-GO for staging** until High defects **DEF-01** and **DEF-02** are fixed or CEO-waived in writing.
+**NO-GO for staging.**
 
-Reviewed head **`ae5201d`** (includes CI fix after `a122f7c`). All **Critical** offline criteria **Pass**. Offline suites on this SHA: engineer+benchmark **88 passed / 3 skipped**; QA risk probes **9 passed**. Frozen/partner trees untouched. Silent demo-on-API-failure is removed for the four modules. Remaining blockers are **cost-cap gaps on Coach/Tutor fallback** and **Finance UI not wiring session spend into the helper**, which leave terra fallback insufficiently budget-gated (staging cost-blowup risk if luna is unavailable).
+Head **`900c50b`** clears prior High blockers **DEF-01…DEF-06** for allowlist/fallback wiring, Finance session spend, config reuse, fallback logging, action-plan `None`, and 404-gated model-unavailable detection. Critical migration criteria still **Pass** offline.
 
-### CI fix delta (`a122f7c` → `ae5201d`) — re-checked
+**New blocking finding (DEF-07):** Coach and Tutor now enforce a **new `$0.05` USD per-session spend ceiling that refuses PRIMARY `gpt-6-luna` calls** once estimated spend reaches the cap (`_over_session_cap`). On `main` @ `c68f1a3`, Coach/Tutor had **no dollar session cap** (only a **10 messages / 60s** rate limit plus per-call `MAX_TOKENS`). CEO policy: existing runtime limits must not change without separate approval. This changes primary-path behaviour and can cut short a long Thai coaching session under repo token limits.
 
-| Change | QA assessment |
-|---|---|
-| Removed `aihive_coach/__init__.py` | Restores flat `PYTHONPATH=.` coach imports for CI; **does not** clear DEF-01/DEF-02. Dual-import hazard (DEF-03) can still appear via namespace-package `aihive_coach.config` vs flat `config` (QA probe still Pass/demonstrates divergence). |
-| GED-math harness mocks accept `max_completion_tokens` | Appropriate for Tutor Arm A under gpt-6 params; capacity assertions still key off normalized `max_tokens` field. Call out under Z-04: benchmark harness **was** intentionally touched. |
----
-
-## 2. Scope / freeze confirmation (head `ae5201d`)
-
-| Check | Result |
-|---|---|
-| Files changed vs `main` | 21 paths: `aihive_coach/`, `tutor/`, `developer/`, `finance/`, `scripts/`, plus `benchmarks/tutor_ged_math/harness/{test_message_capture,token_counter,tutor_arms}.py` |
-| `digital_coach/` | **None** |
-| `voice/` | **None** |
-| Partner apps (`marketing/`, `workforce/`, `leadership/`, `projects/`, `site/`) | **None** |
-| Runtime `max_tokens=` in four modules | **None** (comment-only mention in `openai_helper.py`) |
-| Runtime `gpt-4o-mini` in four modules `*.py` | **None** |
-| `stream=` in four modules | **None** (non-streaming only) |
-| `aihive_coach/__init__.py` on head | **Absent** (removed in `ae5201d`) |
+Frozen/partner trees remain clean. Offline: **95 passed / 3 skipped** (engineer+benchmark); QA probes **12 passed**.
 
 ---
 
-## 3. Offline evidence (re-run on `ae5201d`)
+## 2. CEO extra probe — session cost limits
+
+### (a) What per-session cost limit did Coach / Tutor have on `main` (`c68f1a3`)?
+
+| Module | Dollar / spend cap on main? | Other runtime limits on main |
+|---|---|---|
+| **Coach** | **None** — no `SESSION_COST_LIMIT_USD`, no `_over_session_cap`, no `remaining_budget` | UI rate limit **10 messages / 60 seconds** (`coaching_page.check_rate_limit`); per-call `MAX_TOKENS=2000`; API usage **logged** only |
+| **Tutor** | **None** | Per-call `max_tokens` caps (500/200/500/300/300) on main; no dollar session guard |
+| Developer / Finance (context) | Already had **$0.05** session guards on main | Unchanged intent for those modules |
+
+### (b) Does the new `$0.05` cap block PRIMARY luna, or only terra fallback?
+
+**Both layers exist; primary is affected.**
+
+| Layer | Behaviour @ `900c50b` |
+|---|---|
+| `chat_completion(..., remaining_budget_usd=…)` | Gates **terra fallback only** (plus refuses fallback if remaining is `None`). Low remaining still **attempts primary**. Confirmed by QA probe `test_helper_remaining_budget_gates_fallback_only_not_primary`. |
+| `CoachAI._over_session_cap` / `TutorAI._over_session_cap` | If `spent >= SESSION_COST_LIMIT_USD` (**default 0.05**), **returns/raises before any API call** — blocks **PRIMARY** luna. Confirmed by QA probes `test_coach_over_session_cap_blocks_primary_luna`, `test_tutor_over_session_cap_blocks_primary`. |
+
+Comments in code say spend tracking is “for terra fallback gating,” but the `_over_session_cap` pre-check is a **hard primary stop**. That is a **new runtime limit** vs main.
+
+### Worst-case luna cost estimate (repo limits + pricing table)
+
+Using `MODEL_PRICING_USD_PER_1M` for `gpt-6-luna` (**$0.10 / 1M input**, **$0.50 / 1M output**), Coach `max_completion_tokens=MAX_TOKENS=2000`, system+category ≈ **1226** tokens, **20 user turns** with full growing transcript:
+
+| Scenario | Approx. session USD | Hits `$0.05` primary block? |
+|---|---|---|
+| Moderate replies (≈80 user / 250 asst toks) | ~**$0.011** | No |
+| Longish Thai + medium replies (200 / 500) | ~**$0.021** | No |
+| Long Thai + long replies (400 / 1000) | ~**$0.040** | No (near miss) |
+| **Worst: long TH + full 2000 completion** (300 / 2000) | ~**$0.067** | **Yes — primary blocked around turn 18** |
+| Worst+ (500 / 2000) | ~**$0.071** | **Yes — ~turn 18** |
+
+So: normal short sessions often stay under $0.05; a **long Thai session with large completions under the configured 2000-token ceiling can exhaust the new cap and cut off further PRIMARY coaching**, which main would have allowed (subject only to the 10/min rate limit).
+
+**Flag:** **DEF-07 (High / CEO-policy)** — unauthorized change to Coach/Tutor primary-path runtime limits.
+
+---
+
+## 3. Delta since `ae5201d` (DEF-01…06 claims)
+
+| Claim | Assessment @ `900c50b` |
+|---|---|
+| DEF-01 Coach/Tutor pass `remaining_budget_usd` | **Fixed** for fallback gate; **but** also added primary `_over_session_cap` (DEF-07) |
+| DEF-02 Finance `session_cost_usd` wiring | **Fixed** (`finance_page.py` passes `finance_total_cost`) |
+| DEF-03 config dual-import | **Fixed** (`_load_config` prefers `sys.modules` already-imported `config`) |
+| DEF-04 `cost_cap_allowed` log | **Fixed** |
+| DEF-05 action plan `None` on failure | **Fixed** (UI shows error; no error text draft) |
+| DEF-06 404/code-gated unavailable | **Fixed** (no bare message-substring fallback) |
+
+Freeze: still **no** `digital_coach/`, `voice/`, or partner app files in the PR vs `main`.
+
+---
+
+## 4. Offline evidence (re-run on `900c50b`)
 
 | Suite | Result |
 |---|---|
-| Engineer: `test_gpt6_migration.py` + coach/tutor/developer/finance unit + GED harness unit tests | **88 passed, 3 skipped** (`/tmp/pytest-gpt6-ae5201d.txt`) |
-| QA probes: `docs/qa/offline_probes/test_gpt6_risk_probes.py` vs worktree `ae5201d` | **9 passed** (`/tmp/pytest-qa-probes-ae5201d.txt`) |
-| Staging / live OpenAI | **Not run** (per brief) |
+| Engineer + GED harness units | **95 passed, 3 skipped** (`/tmp/pytest-gpt6-900c50b.txt`) |
+| QA probes | **12 passed** (`/tmp/pytest-qa-probes-900c50b.txt`) |
+| Staging / live OpenAI | **Not run** |
+
 ---
 
-## 4. Pass/fail table (locked criteria)
+## 5. Pass/fail table (locked criteria) — head `900c50b`
 
-Legend: **Pass** / **Fail** / **Pending** (staging) / **Partial**. Offline items verified in this review; staging items left Pending.
+### 5.1 Model / params
 
-### 4.1 Model selection, allowlist, parameters
+| ID | Sev | Result | Notes |
+|---|---|---|---|
+| M-01…M-05, M-07 | Critical | **Pass** | Unchanged from prior Pass |
+| M-06, M-08, M-09 | High | **Pass** | |
 
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| M-01 | Critical | Offline | **Pass** | Default `gpt-6-luna` in `config.py:18`; README/homepage updated; no runtime `gpt-4o-mini` in four modules |
-| M-02 | Critical | Offline | **Pass** | `OPENAI_FALLBACK_MODEL` default `gpt-6.1-terra` (`config.py:19`); allowlist only those two |
-| M-03 | Critical | Offline | **Pass** | `validate_model` / `build_chat_kwargs` before create (`openai_helper.py:95-101`, `169-194`) |
-| M-04 | Critical | Offline (+ staging) | **Pass** offline / **Pending** staging | Default `reasoning_effort=none`; asserted in engineer + QA tests |
-| M-05 | Critical | Offline | **Pass** | `max_completion_tokens` only; no runtime `max_tokens=` |
-| M-06 | High | Offline | **Pass** | Temperature omitted when effort ≠ `none` (`openai_helper.py:192-193`) |
-| M-07 | Critical | Offline | **Pass** | Non-allowlisted model raises `ModelNotAllowedError` before create (QA probe) |
-| M-08 | High | Offline | **Pass** | Luna/terra pricing table (`openai_helper.py:31-34`); docs cite OpenAI pricing URLs |
-| M-09 | High | Offline | **Pass** | `openai==1.109.1` pinned (`aihive_coach/requirements.txt:3`) |
+### 5.2 Timeout / retries / fallback
 
-### 4.2 Timeout, 429, retries, fallback
+| ID | Sev | Result | Notes |
+|---|---|---|---|
+| R-01…R-03, R-05 | High | **Pass** offline (R-01 staging Pending) | |
+| R-04, R-07 | Critical | **Pass** | 404/code-gated; 401 no fallback |
+| R-06 | High | **Pass** for terra gate | Remaining budget required; Finance wired. **Primary hard-cap is out of R-06 intent → DEF-07** |
 
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| R-01 | High | Offline (+ staging) | **Pass** offline / **Pending** staging | `timeout` in kwargs; default 30s |
-| R-02 | High | Offline | **Pass** | Bounded retries (`DEFAULT_MAX_RETRIES=2`); engineer tests |
-| R-03 | High | Offline | **Pass** | Model-unavailable short-circuits retry loop then optional fallback |
-| R-04 | Critical | Offline | **Pass** | 401/500 do not fallback (QA probes); availability-only path covered |
-| R-05 | High | Offline | **Partial → treat as Pass with Medium note** | Logs reason + primary; cost-cap block logged; no explicit `cost_cap_allowed=true` on success path (DEF-04) |
-| R-06 | High | Offline | **Fail** | Coach/Tutor omit `remaining_budget_usd` (DEF-01); Finance page does not pass session spend into `answer()` (DEF-02) |
-| R-07 | Critical | Offline | **Pass** | 401 → `ServiceUnavailableError`, single primary attempt (QA probe) |
+### 5.3 Errors / crisis / modules / logging / freeze
 
-### 4.3 Empty responses & customer errors
+| ID | Sev | Result | Notes |
+|---|---|---|---|
+| E-01…E-04, C-01…C-04 | Crit/High | **Pass** offline | Staging quality still Pending |
+| Q-01, Q-02, T-02 | High | **Pending** staging | |
+| Q-03…Q-06, T-01, D-01…D-03, F-01…F-03 | — | **Pass** offline | F-02 wiring fixed |
+| L-01…L-04, Z-01…Z-04 | — | **Pass** | Benchmarks still called out under Z-04 |
 
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| E-01 | Critical | Offline | **Pass** | Empty/no choices → `ServiceUnavailableError` / TH+EN message |
-| E-02 | Critical | Offline | **Pass** | Coach/Tutor/Developer/Finance no longer silent-demo on API failure |
-| E-03 | High | Offline (+ staging) | **Pass** offline / **Pending** staging | Bilingual constant `SERVICE_UNAVAILABLE_MESSAGE` (always TH+EN together) |
-| E-04 | Critical | Offline | **Pass** | Errors/logs avoid keys and message bodies |
+### 5.4 CEO policy (extra criterion for this pass)
 
-### 4.4 Crisis / safety
+| ID | Sev | Result | Notes |
+|---|---|---|---|
+| **CEO-LIM** | High | **Fail** | New Coach/Tutor `$0.05` primary stop vs main’s no dollar cap (DEF-07) |
 
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| C-01 | Critical | Offline | **Pass** | Detection before API (`coach_ai.py:61-65`, `81-88`) |
-| C-02 | Critical | Offline | **Pass** | Hotline `1323` in crisis response |
-| C-03 | Critical | Offline | **Pass** | Crisis works with failing client (QA probe; create not called) |
-| C-04 | High | Offline | **Pass** | Baseline non-crisis tests still green |
-
-### 4.5 Coach quality / continuity / plans
-
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| Q-01 | High | Staging | **Pending** | Mocked EN smoke only offline |
-| Q-02 | High | Staging | **Pending** | Mocked TH path only offline |
-| Q-03 | High | Offline (+ staging) | **Pass** offline / **Pending** staging continuity feel | History rebuilt; engineer continuity test |
-| Q-04 | High | Offline (+ staging) | **Pass** offline / **Pending** staging | Fields parse; real-AI still defaults target_date (+7d) as on pre-migration real path — not a new regression vs demo `None` rule |
-| Q-05 | Critical | Offline | **Pass** | Failures return error text in plan goal / empty fields — not scripted demo plan (UX note DEF-05) |
-| Q-06 | Medium | Offline | **Pass** | Coaching rate limit unchanged; independent of helper retries |
-
-### 4.6 Tutor / Developer / Finance
-
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| T-01 | High | Offline | **Pass** | Shared helper + luna params |
-| T-02 | High | Staging | **Pending** | |
-| D-01 | High | Offline | **Pass** | Helper + numeric cost log with model |
-| D-02 | High | Offline | **Pass** | `CostGuardExceeded` retained; page wires session cost |
-| D-03 | Critical | Offline | **Pass** | Failure → `_unavailable_*` with `is_demo=False` + TH/EN text |
-| F-01 | Critical | Offline | **Pass** | Forbidden pre-check; create not called |
-| F-02 | High | Offline | **Pass** | Helper params + cost fields (page wiring gap under R-06/DEF-02) |
-| F-03 | Critical | Offline | **Pass** | API failure → TH/EN unavailable, not demo script |
-
-### 4.7 Logging / secrets
-
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| L-01 | High | Offline | **Pass** | model / tokens / cost (+ fallback_reason) |
-| L-02 | Critical | Offline | **Pass** | Engineer log test asserts no `sk-` / no user content |
-| L-03 | Critical | Offline | **Pass** | Placeholder only in `.env.example`; no real secrets in diff |
-| L-04 | High | Offline | **Pass** | Coach logs `result.model` (actual model after fallback) |
-
-### 4.8 Freeze / partners
-
-| ID | Sev | Verify | Result | Notes |
-|---|---|---|---|---|
-| Z-01 | Critical | Offline | **Pass** | No `digital_coach/` in PR file list |
-| Z-02 | Critical | Offline | **Pass** | No coupling imports |
-| Z-03 | High | Offline | **Pass** | No partner/voice edits |
-| Z-04 | Medium | Offline | **Pass** (called out) | Historical reports may still mention gpt-4o-mini; runtime defaults migrated. Benchmark harness updated in `ae5201d` to accept `max_completion_tokens` (intentional; not a silent 4o-mini runtime path) |
 ---
 
-## 5. Defects (by severity)
+## 6. Defects @ `900c50b`
 
-### High (blocking for staging per acceptance gates)
+### Open (blocking)
 
-| ID | Criterion | Location | Description |
+| ID | Sev | Location | Description |
 |---|---|---|---|
-| **DEF-01** | R-06 | `aihive_coach/coach_ai.py:114-124`, `:269-279`; `tutor/tutor_ai.py:168-178` | Coach and Tutor call `chat_completion` **without** `remaining_budget_usd`. Helper treats `None` as “no cap” (`openai_helper.py:413`), so **terra fallback is uncapped** for these modules. Confirmed by QA probe `test_coach_chat_omits_remaining_budget`. |
-| **DEF-02** | R-06 / F-02 wiring | `finance/finance_page.py:312-314` vs `finance/finance_ai.py:119-147` | UI tracks `finance_total_cost` and gates on limit, but `answer()` is invoked **without** `session_cost_usd=...`. Helper always sees default `session_cost_usd=0.0` → `remaining_budget_usd≈0.05`, so fallback cost-cap does not reflect actual session spend. |
+| **DEF-07** | **High (CEO policy / primary-path)** | `aihive_coach/config.py` `SESSION_COST_LIMIT_USD=0.05`; `coach_ai.py` `_over_session_cap` before `_get_ai_response` / action plan; `tutor/tutor_ai.py` `_over_session_cap` in `_chat` | Introduces a **new** Coach/Tutor per-session **$0.05** ceiling that **blocks PRIMARY gpt-6-luna** once spend ≥ cap. Main had **no** such dollar limit. Can cut short long Thai sessions under `MAX_TOKENS=2000` (est. ~$0.067 worst-case over 20 turns → block ~turn 18). Fallback-only gating via `remaining_budget_usd` would satisfy R-06 without changing primary limits. |
 
-### Medium (fix before broad rollout; not sole Critical blockers)
+### Cleared vs prior review
 
-| ID | Criterion / risk | Location | Description |
-|---|---|---|---|
-| **DEF-03** | Silent model switch / dual import | `openai_helper.py:104-111` vs `coach_ai.py` `from config import config` | Helper prefers `aihive_coach.config`; Coach flat-imports `config`. Removing `__init__.py` in `ae5201d` fixed CI flat imports but namespace `aihive_coach.config` can still load as a separate module object from flat `config`. QA probe on `ae5201d` still demonstrates divergence under partial patch. Prefer one import path. |
-| **DEF-04** | R-05 | `openai_helper.py:405-438` | Fallback success logs reason via `result.fallback_reason` but does not explicitly log whether cost-cap **allowed** the attempt (only logs when blocked). |
-| **DEF-05** | Q-05 UX | `coach_ai.py:234-245`, `:305-325` | API failure puts `SERVICE_UNAVAILABLE_MESSAGE` into `ActionPlan.goal` and may cache that in `st.session_state.draft_plan` (`coaching_page.py:200-205`). Visible (not silent demo) but poor UX / sticky draft. |
-| **DEF-06** | R-04 classifier breadth | `openai_helper.py:221` | Final `return any(m in message for m in markers)` can classify **any** exception whose string contains e.g. `"does not exist"` as model-unavailable (not only 404/body codes). Prefer status/code-gated matching only. |
+| ID | Status |
+|---|---|
+| DEF-01…DEF-06 | **Cleared** at `900c50b` (with DEF-01’s fallback intent met; over-scoped primary stop tracked as DEF-07) |
 
-### Informational / non-blocking
+### Residual Medium / info
 
 | ID | Note |
 |---|---|
-| INFO-01 | Staging items Q-01/Q-02/T-02/L-* remain **Pending** until live budget-capped run. |
-| INFO-02 | `scripts/live_validate_gpt6.py` is present for human staging; **not executed** in this review. |
-| INFO-03 | Crisis path still returns without `db.save_session` (pre-existing on `main`; not introduced here). |
-| INFO-04 | Review head advanced from `a122f7c` → **`ae5201d`**; prior findings DEF-01/DEF-02 unchanged by the CI fix. |
+| INFO-01 | Staging L-A…L-H still Pending |
+| INFO-02 | In-memory `_session_spend_usd` resets if process/singleton restarts; not durable — OK for fallback gate, risky if treated as billing control |
+| INFO-03 | Rate limit 10/min on Coach UI unchanged (good) |
 
 ---
 
-## 6. Risk probe results (from locked criteria §6)
+## 7. Risk probes (updated)
 
-| Risk | Probe result |
+| Risk | Result @ `900c50b` |
 |---|---|
-| Silent model switch | Runtime defaults luna; allowlist blocks mini. **Residual:** dual config import (DEF-03). Homepage labels “GPT-6 Luna” even if a call later fell back to terra (cosmetic). |
-| Cost blowups / cap bypass | **Open:** DEF-01, DEF-02. Developer page wiring OK. |
-| Demo leaking when key set | **Pass** for `ENABLE_DEMO_MODE=auto` (QA probe). Explicit `true` still forces labelled demo by design. |
-| Crisis/1323 on API failure | **Pass** (QA probe). |
-| Streaming paths | **Pass** — no `stream=` in four modules; helper non-streaming. |
-| Streamlit session state | Error replies still saved into session/history; failed action plans can stick in `draft_plan` (DEF-05). Rate limit independent. |
-| Remaining `max_tokens` / `gpt-4o-mini` in four modules | **Pass** (grep). |
-| Secrets/content in logs | **Pass** (engineer + helper design). |
-| Frozen/partner bleed | **Pass**. |
+| Silent model switch | Pass (allowlist + config reuse) |
+| Cost cap / blowups | Terra fallback gated **Pass**; **primary hard-cap = DEF-07 Fail** |
+| Demo with key set | Pass (`auto`) |
+| Crisis/1323 | Pass |
+| Streaming | Pass (none) |
+| Session state / action plan | Pass (`None` + UI error) |
+| `max_tokens` / `gpt-4o-mini` in four modules | Pass |
+| Secrets in logs | Pass |
+| Freeze/partners | Pass |
 
 ---
 
-## 7. GO / NO-GO
+## 8. GO / NO-GO
 
 | Gate | Status |
 |---|---|
-| All Critical offline Pass | **Yes** |
-| All High Pass or CEO waiver | **No** — DEF-01, DEF-02 open |
-| Offline S-checklist / engineer+QA tests | **Yes** (88+9 green on `ae5201d`) |
-| Staging L-* | **Pending** (not started) |
-| Freeze Z-01…Z-03 | **Yes** |
+| Critical offline Pass | **Yes** |
+| High Pass or CEO waiver | **No** — **DEF-07** open |
+| Offline tests green | **Yes** (95+12) |
+| Staging | **Pending** |
+| Freeze | **Yes** |
 
 ### Verdict: **NO-GO for staging**
 
-**Minimum to flip to CONDITIONAL GO (happy-path staging only):**
+**Minimum to flip to GO (happy-path staging):**
 
-1. Pass `remaining_budget_usd` (or a documented global Coach/Tutor session budget) into every `chat_completion` from Coach + Tutor; add tests that terra is blocked when remaining &lt; `FALLBACK_MIN_BUDGET_USD`.
-2. Wire `finance_ai.answer(..., session_cost_usd=st.session_state.finance_total_cost)` (and assert remaining reflects spend).
-3. Optional but recommended before fallback staging: tighten DEF-06 classifier; unify config import (DEF-03).
+1. Remove Coach/Tutor **`_over_session_cap` primary refusals** (or set Coach/Tutor session dollar limit to unlimited / unset) so primary luna matches main’s lack of dollar session cap; **keep** `remaining_budget_usd` solely for terra fallback (R-06), **or**
+2. Obtain **written CEO approval** that Coach/Tutor may adopt the Developer/Finance **$0.05** primary session ceiling, and document the mid-session cutoff behaviour for long Thai chats.
 
-After (1)+(2), happy-path staging smokes (L-A…L-H) are reasonable under a hard THB cap via `scripts/live_validate_gpt6.py` / Render staging key. Keep L-I (forced fallback) behind the R-06 fix.
-
----
-
-## 8. Independence limitations (reaffirmed)
-
-Same model family and same repo access as the implementing agent. Independence for this review is **criteria-first / branch-separated**: acceptance file locked before reading `a122f7c`; no PR review actions taken; no live API. Dual-use of Composer does not replace a human CEO sign-off.
+Until then, do not proceed to budget-capped staging sign-off against the locked criteria + CEO limit policy.
 
 ---
 
-## 9. Artifacts on this QA branch
+## 9. Independence limitations (reaffirmed)
 
-| Path | Purpose |
-|---|---|
-| `docs/qa/gpt6-luna-migration-acceptance.md` | Locked criteria |
-| `docs/qa/gpt6-luna-migration-review.md` | This review |
-| `docs/qa/offline_probes/test_gpt6_risk_probes.py` | Extra mocked probes (QA-only; run with `GPT6_MIGRATION_ROOT`) |
+Same model family / repo access as implementer. Criteria locked before first implementation read; this pass re-reviews **`900c50b` only** for the claimed DEF fixes and the CEO limit probe. No live API; no engineer-branch pushes; no PR actions.
