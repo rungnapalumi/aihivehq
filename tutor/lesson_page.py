@@ -10,6 +10,16 @@ from aihive_coach.config import config
 from tutor.database import tutor_db
 from tutor.tutor_ai import tutor_ai
 from tutor.models import StudySession
+from tutor.lesson_flow import (
+    combine_tutor_assistant_turn,
+    is_lesson_wrap_up,
+    resolve_lesson_topic,
+    topic_is_valid,
+)
+
+# Separate keys: presets must not fight the typed custom-topic widget.
+_TUTOR_CUSTOM_TOPIC_KEY = "tutor_custom_topic"
+_TUTOR_PRESET_TOPIC_KEY = "tutor_preset_topic"
 
 
 def show_topic_picker():
@@ -33,27 +43,33 @@ def show_topic_picker():
     # Topic selection
     st.markdown("### What do you want to learn today?")
     
-    # Preset topics (for demo convenience)
+    # Preset topics (for demo convenience) — write preset key, sync custom field, rerun
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        if st.button("🌱 Photosynthesis", use_container_width=True):
-            st.session_state.tutor_topic_input = "Photosynthesis"
+        if st.button("🌱 Photosynthesis", use_container_width=True, key="tutor_preset_photo"):
+            st.session_state[_TUTOR_PRESET_TOPIC_KEY] = "Photosynthesis"
+            st.session_state[_TUTOR_CUSTOM_TOPIC_KEY] = "Photosynthesis"
+            st.rerun()
     
     with col2:
-        if st.button("🐍 Python Programming", use_container_width=True):
-            st.session_state.tutor_topic_input = "Python Programming"
+        if st.button("🐍 Python Programming", use_container_width=True, key="tutor_preset_python"):
+            st.session_state[_TUTOR_PRESET_TOPIC_KEY] = "Python Programming"
+            st.session_state[_TUTOR_CUSTOM_TOPIC_KEY] = "Python Programming"
+            st.rerun()
     
     with col3:
-        if st.button("🧮 Algebra", use_container_width=True):
-            st.session_state.tutor_topic_input = "Algebra"
+        if st.button("🧮 Algebra", use_container_width=True, key="tutor_preset_algebra"):
+            st.session_state[_TUTOR_PRESET_TOPIC_KEY] = "Algebra"
+            st.session_state[_TUTOR_CUSTOM_TOPIC_KEY] = "Algebra"
+            st.rerun()
     
     st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
     
-    # Custom topic input
-    topic = st.text_input(
+    # Custom topic input (own key — typing Fractions is not overwritten by presets)
+    typed = st.text_input(
         "Or type your own topic:",
-        key="tutor_topic_input",
+        key=_TUTOR_CUSTOM_TOPIC_KEY,
         placeholder="e.g., World War 2, Spanish verbs, Calculus, Climate change..."
     )
     
@@ -71,13 +87,17 @@ def show_topic_picker():
     # Start button
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
-        if st.button("🚀 Start Learning", type="primary", use_container_width=True):
-            if not topic or len(topic.strip()) < 3:
+        if st.button("🚀 Start Learning", type="primary", use_container_width=True, key="tutor_start_learning"):
+            topic = resolve_lesson_topic(
+                typed_topic=typed,
+                preset_topic=st.session_state.get(_TUTOR_PRESET_TOPIC_KEY),
+            )
+            if not topic_is_valid(topic):
                 st.error("Please enter a topic (at least 3 characters)")
             else:
                 # Create new study session
                 user_id = st.session_state.user_id
-                session = tutor_db.create_study_session(user_id, topic.strip(), level)
+                session = tutor_db.create_study_session(user_id, topic, level)
                 
                 # Generate first lesson chunk
                 first_message = tutor_ai.start_lesson(session)
@@ -164,21 +184,24 @@ def show_lesson_interface():
             else:
                 session.questions_answered_incorrectly += 1
             
-            # Give feedback
+            # Include feedback in history for continue_lesson context, then collapse
+            # to a single assistant bubble so the chat is not duplicate/out-of-order.
             session.add_message("assistant", feedback)
-            
-            # Continue lesson
             next_chunk = tutor_ai.continue_lesson(session, is_correct)
-            
-            # Check if lesson should end
-            if "completed this lesson" in next_chunk.lower() or "wrap" in next_chunk.lower():
-                # Generate summary
+            if session.messages and session.messages[-1].role == "assistant":
+                session.messages.pop()
+
+            if is_lesson_wrap_up(next_chunk):
+                if feedback:
+                    session.add_message("assistant", feedback)
                 summary, questions = tutor_ai.generate_summary(session)
                 session.mark_completed(summary, questions)
                 st.session_state.show_tutor_summary = True
             else:
-                session.add_message("assistant", next_chunk, is_question=True)
-                session.chunks_completed += 1
+                combined, is_question = combine_tutor_assistant_turn(feedback, next_chunk)
+                if combined:
+                    session.add_message("assistant", combined, is_question=is_question)
+                    session.chunks_completed += 1
         
         else:
             # General response (shouldn't happen often)

@@ -9,6 +9,10 @@ from datetime import date, datetime
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from aihive_coach.config import config
+from aihive_coach.module_ui_state import (
+    FINANCE_RESULT_KEY,
+    isolate_active_module,
+)
 from finance.database import finance_db
 from finance.finance_ai import finance_ai, SESSION_COST_LIMIT_USD, MAX_QA_TURNS
 from finance.models import (
@@ -37,6 +41,8 @@ def _init_finance_state():
         st.session_state.finance_qa_history = []
     if "finance_tab" not in st.session_state:
         st.session_state.finance_tab = "Budget"
+    if FINANCE_RESULT_KEY not in st.session_state:
+        st.session_state[FINANCE_RESULT_KEY] = None
 
 
 def _check_cost_guard() -> tuple:
@@ -57,6 +63,8 @@ def _check_cost_guard() -> tuple:
 def show_finance_page():
     """Main entry point for the Finance Assistant page."""
     _init_finance_state()
+    # Clear Developer "Latest result" so diagnosis markdown cannot leak here.
+    isolate_active_module(st.session_state, "finance")
 
     st.title("💰 AIHive Finance Assistant")
 
@@ -139,7 +147,7 @@ def _show_budget_builder():
                 key=f"finance_cat_{name}",
             )
 
-    if st.button("💾 Save Budget", type="primary", key="save_budget_btn"):
+    if st.button("💾 Save Budget", type="primary", key="finance_save_budget_btn"):
         categories = [
             BudgetCategory(name=n, amount=category_amounts[n]) for n in DEFAULT_CATEGORIES
         ]
@@ -197,7 +205,7 @@ def _show_budget_builder():
     show_rule = st.checkbox(
         "Show 50/30/20 comparison (common rule of thumb — not a recommendation)",
         value=False,
-        key="show_503020",
+        key="finance_show_503020",
     )
     if show_rule and income > 0:
         st.markdown("#### 50/30/20 comparison")
