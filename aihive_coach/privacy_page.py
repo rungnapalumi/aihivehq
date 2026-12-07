@@ -78,66 +78,64 @@ def show_privacy_notice():
     
     # Data Export
     st.markdown("## Download My Data")
-    
+
     st.markdown("""
-    Export all your coaching data for backup or personal records.
-    
-    **What's included:**
-    - All coaching sessions and conversations
-    - All action plans and progress notes
-    - Only YOUR data (filtered by your anonymous user ID)
+    You can download a copy of the coaching data tied to this browser session.
+
+    **Included:**
+    - Your coaching sessions and messages
+    - Your action plans and progress notes
+
+    Only your own records are included (matched to the anonymous ID for this browser).
+    You can also download from **My Action Plans**.
     """)
-    
+
+    user_id = st.session_state.user_id
+    export_data = db.export_user_data_json(user_id)
+    csv_data = db.export_user_data_csv(user_id)
+    timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
+    session_count = len(export_data.get("sessions", []))
+    plan_count = len(export_data.get("action_plans", []))
+
     col1, col2 = st.columns(2)
-    
+
     with col1:
-        if st.button("📥 Download JSON", type="primary", use_container_width=True):
-            user_id = st.session_state.user_id
-            export_data = db.export_user_data_json(user_id)
-            
-            json_str = json.dumps(export_data, indent=2)
-            timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-            filename = f"aihive_coach_data_{timestamp}.json"
-            
-            st.download_button(
-                label="💾 Save JSON File",
-                data=json_str,
-                file_name=filename,
-                mime="application/json",
-                use_container_width=True
-            )
-            
-            st.success(f"✅ JSON export ready! Click 'Save JSON File' to download.")
-            st.info(f"📊 **Export Summary:**\n- {len(export_data['sessions'])} coaching sessions\n- {len(export_data['action_plans'])} action plans")
-    
+        st.download_button(
+            label="Download JSON",
+            data=json.dumps(export_data, indent=2),
+            file_name=f"aihive_coach_data_{timestamp}.json",
+            mime="application/json",
+            use_container_width=True,
+            type="primary",
+            key="privacy_export_json",
+        )
+        st.caption(f"{session_count} session(s), {plan_count} plan(s)")
+
     with col2:
-        if st.button("📥 Download CSV", type="secondary", use_container_width=True):
-            user_id = st.session_state.user_id
-            csv_data = db.export_user_data_csv(user_id)
-            
-            if csv_data["action_plans"]:
-                output = io.StringIO()
-                writer = csv.DictWriter(output, fieldnames=csv_data["action_plans"][0].keys())
-                writer.writeheader()
-                writer.writerows(csv_data["action_plans"])
-                csv_str = output.getvalue()
-                
-                timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-                filename = f"aihive_coach_action_plans_{timestamp}.csv"
-                
-                st.download_button(
-                    label="💾 Save CSV File",
-                    data=csv_str,
-                    file_name=filename,
-                    mime="text/csv",
-                    use_container_width=True
-                )
-                
-                st.success(f"✅ CSV export ready! Click 'Save CSV File' to download.")
-                st.info(f"📊 **CSV contains {len(csv_data['action_plans'])} action plans**")
-            else:
-                st.info("No action plans to export yet. Start a coaching session to create your first plan!")
-    
+        if csv_data["action_plans"]:
+            output = io.StringIO()
+            writer = csv.DictWriter(
+                output, fieldnames=list(csv_data["action_plans"][0].keys())
+            )
+            writer.writeheader()
+            writer.writerows(csv_data["action_plans"])
+            csv_str = output.getvalue()
+        else:
+            csv_str = (
+                "Goal,Key Insight,Next Action,Target Date,"
+                "Success Indicator,Status,Created,Updated\n"
+            )
+
+        st.download_button(
+            label="Download CSV (action plans)",
+            data=csv_str,
+            file_name=f"aihive_coach_action_plans_{timestamp}.csv",
+            mime="text/csv",
+            use_container_width=True,
+            key="privacy_export_csv",
+        )
+        st.caption(f"{plan_count} action plan(s)")
+
     st.markdown("---")
     
     # Data Deletion
@@ -241,4 +239,4 @@ def show_privacy_notice():
     """)
     
     st.markdown("---")
-    st.caption("Last updated: November 23, 2026")
+    st.caption("Last updated: November 30, 2026")

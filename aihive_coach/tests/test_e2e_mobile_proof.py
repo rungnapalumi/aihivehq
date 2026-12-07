@@ -202,4 +202,18 @@ def test_coach_mobile_action_plan_and_privacy(streamlit_app):
         page.screenshot(path=str(privacy_path), full_page=False)
         assert privacy_path.exists() and privacy_path.stat().st_size > 1000
 
+        # Action Plans also exposes export controls under "My data"
+        _click_sidebar(page, "My Action Plans")
+        expect(page.get_by_text("My data").first).to_be_visible(timeout=15000)
+        page.get_by_text("My data").first.scroll_into_view_if_needed()
+        expect(
+            page.get_by_role("button", name="Download JSON (sessions + plans)").first
+        ).to_be_visible()
+        expect(
+            page.get_by_role("button", name="Download CSV (action plans)").first
+        ).to_be_visible()
+        plans_export_path = SCREENSHOT_DIR / "coach_mobile_action_plans_export.png"
+        page.screenshot(path=str(plans_export_path), full_page=False)
+        assert plans_export_path.exists() and plans_export_path.stat().st_size > 1000
+
         browser.close()

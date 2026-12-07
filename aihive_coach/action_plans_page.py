@@ -2,10 +2,71 @@
 My Action Plans Page
 View, edit, and review progress on action plans
 """
-import streamlit as st
+import csv
+import io
+import json
 from datetime import date, datetime, timezone
+
+import streamlit as st
+
 from database import db
 from models import ActionPlan
+
+
+def _export_download_section(user_id: str, key_prefix: str = "plans"):
+    """Show download controls for the current user's coaching data only."""
+    st.markdown("## My data")
+    st.markdown(
+        "Download a copy of **your** coaching sessions and action plans from this "
+        "browser session. Other people's data is not included."
+    )
+
+    export_json = db.export_user_data_json(user_id)
+    csv_payload = db.export_user_data_csv(user_id)
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+
+    json_str = json.dumps(export_json, indent=2)
+    session_count = len(export_json.get("sessions", []))
+    plan_count = len(export_json.get("action_plans", []))
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.download_button(
+            label="Download JSON (sessions + plans)",
+            data=json_str,
+            file_name=f"aihive_coach_data_{timestamp}.json",
+            mime="application/json",
+            use_container_width=True,
+            key=f"{key_prefix}_export_json",
+            type="primary",
+        )
+        st.caption(f"{session_count} session(s), {plan_count} plan(s)")
+
+    with col2:
+        if csv_payload["action_plans"]:
+            output = io.StringIO()
+            writer = csv.DictWriter(
+                output, fieldnames=list(csv_payload["action_plans"][0].keys())
+            )
+            writer.writeheader()
+            writer.writerows(csv_payload["action_plans"])
+            csv_str = output.getvalue()
+        else:
+            # Empty CSV with headers so the download still works
+            csv_str = (
+                "Goal,Key Insight,Next Action,Target Date,"
+                "Success Indicator,Status,Created,Updated\n"
+            )
+
+        st.download_button(
+            label="Download CSV (action plans)",
+            data=csv_str,
+            file_name=f"aihive_coach_action_plans_{timestamp}.csv",
+            mime="text/csv",
+            use_container_width=True,
+            key=f"{key_prefix}_export_csv",
+        )
+        st.caption(f"{plan_count} action plan(s)")
 
 
 def show_action_plans():
@@ -40,9 +101,13 @@ def show_action_plans():
                 st.rerun()
     
     st.title("📋 My Action Plans")
+
+    user_id = st.session_state.user_id
+    _export_download_section(user_id, key_prefix="plans")
+    st.markdown("---")
     
     # Load user's action plans
-    plans = db.list_action_plans(st.session_state.user_id)
+    plans = db.list_action_plans(user_id)
     
     if not plans:
         st.info("""
