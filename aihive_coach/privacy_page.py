@@ -58,10 +58,14 @@ def show_privacy_notice():
     - Session-only history in your browser tab (code reviews, debug help, architecture drafts)
     - Not written to the SQLite database — cleared when the session ends
     
+    **AIHive Head Hunting:**
+    - Session-only history in your browser tab (JD drafts, sourcing plans, screening packs, scorecards)
+    - Not written to the SQLite database — cleared when the session ends
+    
     **Common:**
     - User ID: Anonymous browser-based identifier (no login required)
     
-    **Storage Location:** SQLite database (`aihive_coach.db`) on the server (Coach / Tutor / Marketing). Developer history is browser session only.
+    **Storage Location:** SQLite database (`aihive_coach.db`) on the server (Coach / Tutor / Marketing). Developer and Head Hunting history are browser session only.
     """)
     
     # Ephemeral Warning

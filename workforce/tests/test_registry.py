@@ -139,6 +139,19 @@ def test_developer_agent_details():
     assert display_badge(developer, demo_mode=False) == "Real AI"
 
 
+def test_headhunting_agent_details():
+    """Test Head Hunting agent is linked into the app"""
+    agent = get_agent_by_id("headhunting")
+    assert agent is not None, "Head Hunting agent should exist"
+    assert agent.name == "AIHive Head Hunting"
+    assert agent.uses_model is True
+    assert agent.enabled is True
+    assert agent.navigation_target == "Head Hunting"
+    assert "talent" in agent.role.lower() or "sourcing" in agent.role.lower()
+    assert display_badge(agent, demo_mode=True) == "Demo"
+    assert display_badge(agent, demo_mode=False) == "Real AI"
+
+
 def test_marketing_is_template_based_and_stays_demo():
     """Marketing is template-based and must not be labeled AI-powered."""
     marketing = get_agent_by_id("marketing")

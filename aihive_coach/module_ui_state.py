@@ -11,13 +11,16 @@ from typing import MutableMapping, Optional
 # Per-module result markdown keys (never share a bare "last_result_md").
 DEVELOPER_RESULT_KEY = "developer_last_result_md"
 FINANCE_RESULT_KEY = "finance_last_result_md"
+HEADHUNTING_RESULT_KEY = "headhunting_last_result_md"
 
 DEVELOPER_COST_KEY = "developer_session_cost_usd"
 FINANCE_COST_KEY = "finance_total_cost"
+HEADHUNTING_COST_KEY = "headhunting_session_cost_usd"
 
 MODULE_RESULT_KEYS = {
     "developer": DEVELOPER_RESULT_KEY,
     "finance": FINANCE_RESULT_KEY,
+    "headhunting": HEADHUNTING_RESULT_KEY,
 }
 
 
@@ -59,4 +62,12 @@ def apply_developer_spend(state: MutableMapping, cost_usd: float) -> float:
     current = float(state.get(DEVELOPER_COST_KEY, 0.0) or 0.0)
     updated = current + float(cost_usd or 0.0)
     state[DEVELOPER_COST_KEY] = updated
+    return updated
+
+
+def apply_headhunting_spend(state: MutableMapping, cost_usd: float) -> float:
+    """Add estimated Head Hunting spend and return the new total."""
+    current = float(state.get(HEADHUNTING_COST_KEY, 0.0) or 0.0)
+    updated = current + float(cost_usd or 0.0)
+    state[HEADHUNTING_COST_KEY] = updated
     return updated

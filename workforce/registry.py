@@ -62,6 +62,14 @@ AGENTS: List[Agent] = [
         navigation_target="Finance Assistant",
         uses_model=True,
     ),
+    Agent(
+        id="headhunting",
+        name="AIHive Head Hunting",
+        role="Talent acquisition: JD drafting, sourcing, screening, and offer tips.",
+        enabled=True,
+        navigation_target="Head Hunting",
+        uses_model=True,
+    ),
 ]
 
 

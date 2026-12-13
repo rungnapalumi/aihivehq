@@ -9,6 +9,9 @@ Multi-agent Streamlit apps sharing a common workforce hub. Each app can run in d
 | `aihive_coach/` | Coach app (Streamlit entrypoint `app.py`), coaching + action plans, shared shell for other agents |
 | `tutor/` | Tutor agent (lessons, study sessions) |
 | `marketing/` | Marketing agent (campaign briefs) |
+| `developer/` | Developer assistant (code review, debug, architecture) |
+| `finance/` | Finance assistant (budgeting education) |
+| `headhunting/` | Head Hunting agent (JD, sourcing, screening, offer tips) |
 | `voice/` | Voice assistant (standalone Streamlit app) |
 | `workforce/` | Workforce hub registry and hub page |
 | `benchmarks/` | Tutor GED-math benchmark harness and items |
