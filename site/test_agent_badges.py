@@ -49,6 +49,7 @@ def test_hero_preview_shows_available(index_html: str):
         ("Finance Agent", "badge-available", "Available"),
         ("Developer Agent", "badge-available", "Available"),
         ("Marketing Agent", "badge-demo", "Demo"),
+        ("AIHive Head Hunting", "badge-available", "Available"),
         ("AI Workforce", "badge-future", "Future Vision"),
     ],
 )
@@ -60,7 +61,13 @@ def test_marketplace_badge(index_html: str, title: str, badge_class: str, badge_
 
 def test_available_agents_have_try_it_links(index_html: str):
     live = "https://aihive-coach.onrender.com"
-    for title in ("AIHive Coach", "AIHive Tutor", "Finance Agent", "Developer Agent"):
+    for title in (
+        "AIHive Coach",
+        "AIHive Tutor",
+        "Finance Agent",
+        "Developer Agent",
+        "AIHive Head Hunting",
+    ):
         card = _card_block(index_html, title)
         assert live in card
         assert ">Try it</a>" in card
@@ -81,6 +88,7 @@ def test_no_coming_soon_for_live_agents(index_html: str):
         "Finance Agent",
         "Developer Agent",
         "Marketing Agent",
+        "AIHive Head Hunting",
     ):
         card = _card_block(index_html, title)
         assert "badge-soon" not in card

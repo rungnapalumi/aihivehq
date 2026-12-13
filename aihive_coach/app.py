@@ -120,6 +120,13 @@ with st.sidebar:
         st.rerun()
     
     st.markdown("---")
+    st.markdown("### Head Hunting")
+    
+    if st.button("🎯 Head Hunting", use_container_width=True, key="nav_headhunting"):
+        st.session_state.navigation = "Head Hunting"
+        st.rerun()
+    
+    st.markdown("---")
     
     if st.button("🔒 Privacy & Data", use_container_width=True, key="nav_privacy"):
         st.session_state.navigation = "Privacy"
@@ -442,6 +449,15 @@ elif page == "Finance Assistant":
         sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
         from finance.finance_page import show_finance_page
     show_finance_page()
+elif page == "Head Hunting":
+    try:
+        from headhunting.headhunting_page import show_headhunting_page
+    except ImportError:
+        import sys
+        import os
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+        from headhunting.headhunting_page import show_headhunting_page
+    show_headhunting_page()
 elif page == "Privacy":
     from privacy_page import show_privacy_notice
     show_privacy_notice()

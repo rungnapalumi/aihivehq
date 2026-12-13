@@ -39,19 +39,20 @@ def test_workforce_hub_loads_and_shows_content(page: Page, app_url: str):
     assert "Tutor" in body_text
 
 
-def test_all_five_agents_visible(page: Page, app_url: str):
-    """Test that all 5 agents are displayed"""
+def test_all_agents_visible(page: Page, app_url: str):
+    """Test that all registered agents are displayed"""
     page.goto(app_url, wait_until="networkidle", timeout=60000)
     wait_for_streamlit(page)
     
     body_text = page.locator("body").inner_text()
     
-    # Check for all 5 agents
+    # Check for all agents in the workforce registry
     assert "Coach" in body_text
     assert "Tutor" in body_text
     assert "Marketing" in body_text
     assert "Developer" in body_text
     assert "Finance" in body_text
+    assert "Head Hunting" in body_text
 
 
 def test_demo_agents_enabled(page: Page, app_url: str):

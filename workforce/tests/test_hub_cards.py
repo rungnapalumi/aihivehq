@@ -29,6 +29,13 @@ def test_card_titles_set_explicit_color():
     assert "Developer Assistant" in html
 
 
+def test_headhunting_card_title_and_role():
+    html = agent_card_html(get_agent_by_id("headhunting"), demo_mode=True)
+    assert "AIHive Head Hunting" in html
+    assert "talent" in html.lower() or "sourcing" in html.lower()
+    assert "Demo" in html
+
+
 def test_model_agent_card_badge_depends_on_mode():
     coach = get_agent_by_id("coach")
     demo_html = agent_card_html(coach, demo_mode=True)
